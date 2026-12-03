@@ -22,11 +22,13 @@ overlay_lib=/usr/lib/omarchy-mac/boot/dtb-overlays.sh
 esp_mnt=/run/.system-efi
 
 die() { echo "ERROR: $*" >&2; exit 1; }
+step() { printf '\n== %s ==\n' "$*"; }
 
 rebuild() {
   local log
   log="$work/update-m1n1.log"
-  sudo update-m1n1 2>&1 | tee "$log" || die "update-m1n1 failed. Do NOT reboot until this is fixed."
+  # The log keeps everything; only the routine mount message is hidden
+  sudo update-m1n1 2>&1 | tee "$log" | sed '/^Mounted System ESP/d' || die "update-m1n1 failed. Do NOT reboot until this is fixed."
   if grep -q 'dtb-overlays:' "$log"; then
     die "the overlay was not applied cleanly (see above). Do NOT reboot until this is fixed."
   fi
@@ -72,6 +74,7 @@ if has_flag "$dtb" "${nodes[0]}" && has_flag "$dtb" "${nodes[1]}"; then
 fi
 
 # Build the overlay and prove it on a copy
+[ "$mode" = --check ] || step "1/3 Test"
 {
   printf '/dts-v1/;\n/plugin/;\n'
   for node in "${nodes[@]}"; do
@@ -90,6 +93,7 @@ if [ "$mode" = --check ]; then
 fi
 
 # Back up the boot images, unless the overlay is already in them
+step "2/3 Backup"
 if [ -e "$overlay" ]; then
   echo "Overlay already installed; keeping the existing backup."
 else
@@ -114,7 +118,7 @@ EOF
   sudo bash -c '
     set -e
     . /usr/share/asahi-scripts/functions.sh
-    mount_sys_esp "$1"
+    mount_sys_esp "$1" >/dev/null
     trap "umount $1" EXIT
     dest="$1/m4-usbc-boot-backup"
     free=$(df --output=avail -k "$1" | tail -1)
@@ -131,18 +135,23 @@ EOF
     sync
   ' _ "$esp_mnt" "$work"
 
+  esp_name=$(lsblk -dno LABEL "/dev/disk/by-partuuid/$esp_uuid" 2>/dev/null || true)
   cat <<EOF
-
 Boot images backed up to the Linux EFI partition.
-SAVE THESE on your phone. If Linux will not boot, start macOS, open Terminal:
+
+------------------------------------------------------------------
+EMERGENCY ONLY - DO NOT RUN NOW. Save these on your phone.
+Use them only if Linux will not boot: start macOS, open Terminal.
 
   sudo diskutil mount $esp_uuid
-  ls /Volumes        # find the EFI volume name
-  sudo bash "/Volumes/<EFI volume>/m4-usbc-boot-backup/restore-linux-boot-from-macos.sh"
+  sudo bash "/Volumes/${esp_name:-<EFI volume>}/m4-usbc-boot-backup/restore-linux-boot-from-macos.sh"
 
+If the file is not found, run: ls /Volumes
+------------------------------------------------------------------
 EOF
 fi
 
+step "3/3 Install"
 read -rp "Install the overlay and rebuild the boot image? Type yes: " answer
 [ "$answer" = yes ] || { echo "Not installed."; exit 1; }
 
@@ -154,6 +163,10 @@ for node in "${nodes[@]}"; do
 done
 
 cat <<'EOF'
-Done. Reboot, then plug in the monitor (try the other port if it stays dark).
-If it only mirrors, press Super+Ctrl+Alt+Delete. Arrange displays: Super+Ctrl+D.
+
+Done. Next:
+  1. Reboot.
+  2. Plug in the monitor (try the other port if it stays dark).
+  3. If it only mirrors, press Super+Ctrl+Alt+Delete.
+  4. Arrange the displays with Super+Ctrl+D.
 EOF
