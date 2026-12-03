@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "bk.snap-preview",
+  "name": "Snap Preview",
+  "version": "1.0.0",
+  "author": "bk",
+  "description": "Outlines the half of the screen a dragged window will snap into",
+  "kinds": ["service"],
+  "keepLoaded": true,
+  "entryPoints": { "service": "Service.qml" }
+}

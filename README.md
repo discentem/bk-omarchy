@@ -1,0 +1,5 @@
+# bk-omarchy
+
+My Omarchy customizations.
+
+- [drag-snap](drag-snap/): drag a window to a screen edge to split or fill, with a preview.
