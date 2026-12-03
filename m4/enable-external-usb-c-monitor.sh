@@ -9,11 +9,12 @@
 # It adds a device tree overlay that sets apple,dp-alt-mode on both USB-C PHYs,
 # as aurora-silicon/linux commit 80208db does, then rebuilds the m1n1 boot image.
 # THIS CHANGES HOW THE MAC BOOTS. Use at your own risk.
-# Tried on one machine: linux-aurora 7.3.0.aurora6, OS firmware 26.6.2.
+# Tested on my own M4 MacBook Air (linux-aurora 7.3.0.aurora6, OS firmware
+# 26.6.2): install, --undo and reinstall worked, and the monitor came up.
 #
 # Before installing, the current boot images are saved to m4-usbc-boot-backup/ on
-# the Linux EFI partition, with a restore script to run from macOS. The restore
-# path has not been tested.
+# the Linux EFI partition, with a restore script to run from macOS. That macOS
+# restore script has NOT been tested.
 set -euo pipefail
 
 nodes=(/soc/phy@402a90000 /soc/phy@40aa90000)
