@@ -80,7 +80,8 @@ trap 'rm -rf "$work"' EXIT
 if [ "$mode" = --undo ]; then
   sudo rm -f "$overlay"
   rebuild
-  echo "Overlay removed. Reboot when ready."
+  step "Installed status"
+  echo "  Removed. Reboot when ready."
   exit 0
 fi
 
@@ -124,8 +125,8 @@ if [ "$mode" = --check ]; then
 fi
 
 if [ -e "$overlay" ]; then
-  step "Already installed"
-  echo "  The monitor fix is already on this Mac. No boot files were changed."
+  step "Installed status"
+  echo "  Already installed. No boot files were changed."
   mirror_off
   step "If you need to"
   cat <<EOF
@@ -205,6 +206,8 @@ for node in "${nodes[@]}"; do
     die "the rebuilt device tree is missing the flag. Run: bash $0 --undo"
 done
 
+step "Installed status"
+echo "  Installed just now. Reboot to activate it."
 mirror_off
 
 step "Done - next steps"
