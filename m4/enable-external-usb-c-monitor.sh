@@ -56,6 +56,15 @@ mirror_off() {
   The setting is this file, which exists only while mirroring is on:
     ~/.local/state/omarchy/toggles/hypr/internal-monitor-mirror.lua
 EOF
+  step "Arrange your displays"
+  cat <<'EOF'
+  Open the display panel: press Super+Ctrl+D,
+  or click the monitor icon in the top bar. There you can:
+    - drag the screens to match your desk (Extend mode only)
+    - choose Mirror or Extend
+    - set scale, resolution and refresh rate
+  Your choices are saved for each monitor.
+EOF
 }
 
 mode=${1:-install}
@@ -202,5 +211,5 @@ step "Done - next steps"
 cat <<'EOF'
   1. Reboot.
   2. Plug in the monitor (try the other port if it stays dark).
-  3. Arrange the displays with Super+Ctrl+D.
+  3. Press Super+Ctrl+D to arrange them (see above).
 EOF
