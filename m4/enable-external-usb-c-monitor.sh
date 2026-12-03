@@ -170,11 +170,17 @@ for node in "${nodes[@]}"; do
     die "the rebuilt device tree is missing the flag. Run: bash $0 --undo"
 done
 
+# A mirror toggle left on would make the new monitor copy the laptop screen
+if command -v omarchy >/dev/null && omarchy hyprland monitor internal mirror off; then
+  echo "Display mirroring is off, so a second monitor extends your desktop."
+else
+  echo "Could not turn mirroring off. If the monitor mirrors, press Super+Ctrl+Alt+Delete."
+fi
+
 cat <<'EOF'
 
 Done. Next:
   1. Reboot.
   2. Plug in the monitor (try the other port if it stays dark).
-  3. If it only mirrors, press Super+Ctrl+Alt+Delete.
-  4. Arrange the displays with Super+Ctrl+D.
+  3. Arrange the displays with Super+Ctrl+D (Mirror / Extend is there too).
 EOF
