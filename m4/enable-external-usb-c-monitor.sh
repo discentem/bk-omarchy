@@ -83,8 +83,11 @@ fdtoverlay -i "$dtb" -o "$work/test.dtb" "$work/overlay.dtbo"
 for node in "${nodes[@]}"; do
   has_flag "$work/test.dtb" "$node" || die "test failed: $node did not get the flag"
 done
-echo "Overlay built and tested on a copy of $dtb"
-[ "$mode" = install ] || exit 0
+echo "The change applies cleanly to a temporary copy of $dtb"
+if [ "$mode" = --check ]; then
+  echo "Dry run passed. Nothing on your system was changed."
+  exit 0
+fi
 
 # Back up the boot images, unless the overlay is already in them
 if [ -e "$overlay" ]; then
