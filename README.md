@@ -7,4 +7,4 @@ My Omarchy customizations.
 
 ## Disclaimer
 
-Use at your own risk. This stuff has worked on my machine, but I'm not responsible for anything breaking on yours. Be responsible and make backups.
+These customizations have worked well on my machine, and I hope they're useful on yours. Every setup is a little different, though, so please use them at your own risk: I can't take responsibility if something breaks. Do yourself a favor and make backups before trying anything.
