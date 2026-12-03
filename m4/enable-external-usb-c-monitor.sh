@@ -36,11 +36,19 @@ rebuild() {
 
 # A mirror toggle left on would make an external monitor copy the laptop screen
 mirror_off() {
-  if command -v omarchy >/dev/null && omarchy hyprland monitor internal mirror off; then
-    echo "Display mirroring is off, so a second monitor extends your desktop."
-  else
-    echo "Could not turn mirroring off. If the monitor mirrors, press Super+Ctrl+Alt+Delete."
+  echo
+  echo "Turning display mirroring off, so an external monitor extends your desktop."
+  if ! command -v omarchy >/dev/null || ! omarchy hyprland monitor internal mirror off; then
+    echo "Could not turn it off. Use the options below to switch it yourself."
   fi
+  cat <<'EOF'
+Where the setting lives (the file exists only while mirroring is on):
+  ~/.local/state/omarchy/toggles/hypr/internal-monitor-mirror.lua
+To mirror instead, with the monitor connected, use any of these:
+  - press Super+Ctrl+Alt+Delete (press again to extend)
+  - press Super+Ctrl+D and choose Mirror
+  - run: omarchy hyprland monitor internal mirror on
+EOF
 }
 
 mode=${1:-install}
