@@ -23,17 +23,25 @@ The packaged titlebars load instead, without snapping. Run `./install.sh` again.
 The patch may need updating if Hyprland's internals changed. While this build is
 in use, upstream titlebar updates do not reach you.
 
-## Turn it off or recover
+## Backups and recovery
 
-From a text console (Ctrl+Alt+F3) if the desktop is unusable:
+Every `install.sh` run first saves what it is about to change in
+`~/.local/state/bk-omarchy/drag-snap/backups/<time>/`, with a copy of `restore.sh`.
+Rerunning turns snapping back on and replaces `snap.lua` and the preview plugin.
+
+Undo the latest run (this also works from a text console, Ctrl+Alt+F3):
+
+    ./restore.sh
+    reboot
+
+To go back to how things were before the first install, pass the oldest backup:
+
+    ./restore.sh ~/.local/state/bk-omarchy/drag-snap/backups/<oldest>
+
+Quickest way to just switch snapping off if the desktop is unusable:
 
     mv ~/.local/lib/omarchy-titlebars ~/.local/lib/omarchy-titlebars.off
     reboot
-
-With a working desktop, run the same `mv`, then:
-
-    omarchy plugin disable bk.snap-preview
-    hyprctl reload
 
 ## Related upstream work
 
