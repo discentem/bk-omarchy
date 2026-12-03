@@ -127,6 +127,7 @@ fi
 if [ -e "$overlay" ]; then
   step "Installed status"
   echo "  Already installed. No boot files were changed."
+  echo "  If you haven't rebooted since installing, reboot now."
   mirror_off
   step "If you need to"
   cat <<EOF
