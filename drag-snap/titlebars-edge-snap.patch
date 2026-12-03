@@ -1,0 +1,269 @@
+diff --git a/barDeco.cpp b/barDeco.cpp
+index 27ecb4f..ed420f3 100644
+--- a/barDeco.cpp
++++ b/barDeco.cpp
+@@ -20,6 +20,7 @@
+ #include <hyprland/src/animation/AnimationManager.hpp>
+ #include <hyprland/src/protocols/LayerShell.hpp>
+ #include <hyprland/src/event/EventBus.hpp>
++#include <hyprland/src/ipc/s2/S2.hpp>
+ #include <hyprland/src/layout/LayoutManager.hpp>
+ #include <hyprland/src/render/OpenGL.hpp>
+ #include <hyprland/src/state/MonitorState.hpp>
+@@ -75,6 +76,7 @@ COmarchyFloatingHyprBar::COmarchyFloatingHyprBar(PHLWINDOW pWindow) : IHyprWindo
+ 
+ COmarchyFloatingHyprBar::~COmarchyFloatingHyprBar() {
+   clearTopEdgeCursor();
++  hideSnapPreview();
+   std::erase(g_pOmarchyFloatingGlobalState->bars, m_self);
+ }
+ 
+@@ -183,6 +185,9 @@ void COmarchyFloatingHyprBar::onMouseMove(Vector2D coords) {
+   damageOnButtonHover();
+   updateTopEdgeCursor();
+ 
++  if (m_bDraggingThis && !m_bTouchEv)
++    updateSnapPreview();
++
+   if (!m_bDragPending || m_bTouchEv || !validMapped(m_pWindow) || m_touchId != 0)
+     return;
+ 
+@@ -377,12 +382,18 @@ void COmarchyFloatingHyprBar::handleUpEvent(Event::SCallbackInfo &info) {
+ 
+   if (m_bDraggingThis) {
+     const bool MOVING = !m_bTouchEv && g_layoutManager->dragController()->mode() == MBIND_MOVE;
++    // Read while the drag is still on, as its mode is part of the question.
++    PHLMONITOR snapMonitor;
++    const auto snap = m_bTouchEv ? std::nullopt : snapTarget(snapMonitor);
+     g_layoutManager->endDragTarget();
+     m_bDraggingThis = false;
+     if (m_bTouchEv)
+       (void)Config::Actions::floatWindow(Config::Actions::eTogglableAction::TOGGLE_ACTION_DISABLE);
++    else if (MOVING && snap)
++      snapTo(*snap);
+     else if (MOVING)
+       keepTitlebarReachable();
++    hideSnapPreview();
+ 
+     LOG(Log::DEBUG, "[hyprbars] Dragging ended on {:x}", (uintptr_t)m_pWindow.lock().get());
+   }
+@@ -410,12 +421,100 @@ void COmarchyFloatingHyprBar::handleMovement() {
+     g_layoutManager->setTargetGeom(box, window->layoutTarget());
+     window->layoutTarget()->warpPositionSize();
+   }
++  // Dragged out of its half, a snapped window takes its old size back, still
++  // under the pointer. One resized since is left as it is.
++  if (!maximized && m_sizeBeforeSnap) {
++    auto box = window->layoutTarget()->position();
++    if (std::abs(box.w - m_snappedSize.x) < 2 && std::abs(box.h - m_snappedSize.y) < 2) {
++      box.x = cursor.x - m_sizeBeforeSnap->x * anchor;
++      box.y = cursor.y + window->getFullWindowReservedArea().topLeft.y - offset;
++      box.w = m_sizeBeforeSnap->x;
++      box.h = m_sizeBeforeSnap->y;
++      g_layoutManager->setTargetGeom(box, window->layoutTarget());
++      window->layoutTarget()->warpPositionSize();
++    }
++    m_sizeBeforeSnap.reset();
++  }
+   g_layoutManager->beginDragTarget(window->layoutTarget(), MBIND_MOVE);
+   m_bDraggingThis = true;
+   LOG(Log::DEBUG, "[hyprbars] Dragging initiated on {:x}", (uintptr_t)m_pWindow.lock().get());
+   return;
+ }
+ 
++// The outer box, titlebar and border included, for a pointer at an edge of its
++// monitor: that half for a side, the whole work area for the top. The corners
++// belong to the sides.
++std::optional<CBox> COmarchyFloatingHyprBar::snapTarget(PHLMONITOR &monitor) {
++  constexpr double EDGE = 8;
++  constexpr double GAP  = 8;
++
++  const auto window = m_pWindow.lock();
++  if (!g_pOmarchyFloatingGlobalState->config.edgeSnap->value() || !validMapped(window) || !window->isFloating() || !g_layoutManager->dragController()->target() ||
++      g_layoutManager->dragController()->mode() != MBIND_MOVE)
++    return std::nullopt;
++
++  const auto cursor = g_pInputManager->getMouseCoordsInternal();
++  monitor           = State::monitorState()->query().vec(cursor).run();
++  if (!monitor)
++    return std::nullopt;
++
++  const bool left  = cursor.x <= monitor->m_position.x + EDGE;
++  const bool right = cursor.x >= monitor->m_position.x + monitor->m_size.x - EDGE;
++  const bool top   = cursor.y <= monitor->m_position.y + EDGE;
++  if (!left && !right && !top)
++    return std::nullopt;
++
++  const auto   work = monitor->logicalBoxMinusReserved();
++  if (!left && !right)
++    return CBox{work.x + GAP, work.y + GAP, work.w - GAP * 2, work.h - GAP * 2};
++
++  const double half = std::floor(work.w / 2);
++  return CBox{left ? work.x + GAP : work.x + half + GAP / 2, work.y + GAP, (left ? half : work.w - half) - GAP * 1.5, work.h - GAP * 2};
++}
++
++void COmarchyFloatingHyprBar::updateSnapPreview() {
++  PHLMONITOR monitor;
++  const auto box = snapTarget(monitor);
++  if (!box) {
++    hideSnapPreview();
++    return;
++  }
++
++  // Coordinates are the monitor's own, as a layer surface on it uses them.
++  const auto preview = std::format("show,{},{},{},{},{}", monitor->m_name, std::lround(box->x - monitor->m_position.x), std::lround(box->y - monitor->m_position.y),
++                                   std::lround(box->w), std::lround(box->h));
++  if (preview == m_snapPreview)
++    return;
++
++  m_snapPreview = preview;
++  IPC::Socket2::sock()->postEvent({.event = "omarchysnap", .data = preview});
++}
++
++void COmarchyFloatingHyprBar::hideSnapPreview() {
++  if (m_snapPreview.empty())
++    return;
++
++  m_snapPreview.clear();
++  IPC::Socket2::sock()->postEvent({.event = "omarchysnap", .data = "hide"});
++}
++
++void COmarchyFloatingHyprBar::snapTo(const CBox &outer) {
++  const auto window = m_pWindow.lock();
++  if (!validMapped(window))
++    return;
++
++  const auto reserved = window->getFullWindowReservedArea();
++  auto       box      = window->layoutTarget()->position();
++  m_sizeBeforeSnap    = Vector2D{box.w, box.h};
++
++  box.x         = outer.x + reserved.topLeft.x;
++  box.y         = outer.y + reserved.topLeft.y;
++  box.w         = outer.w - reserved.topLeft.x - reserved.bottomRight.x;
++  box.h         = outer.h - reserved.topLeft.y - reserved.bottomRight.y;
++  m_snappedSize = Vector2D{box.w, box.h};
++  g_layoutManager->setTargetGeom(box, window->layoutTarget());
++}
++
+ void COmarchyFloatingHyprBar::keepTitlebarReachable() {
+   // A window dropped with its titlebar under a top bar or off the screen
+   // can't be dragged back, so keep the reserved top (border and titlebar)
+diff --git a/barDeco.hpp b/barDeco.hpp
+index e8046b5..bd36353 100644
+--- a/barDeco.hpp
++++ b/barDeco.hpp
+@@ -111,6 +111,12 @@ private:
+   void clearTopEdgeCursor();
+   void handleMovement();
+   void keepTitlebarReachable();
++  // Edge snapping: the box the window would take for the pointer's position,
++  // the preview of it announced on the event socket, and the drop into it.
++  std::optional<CBox> snapTarget(PHLMONITOR &monitor);
++  void updateSnapPreview();
++  void hideSnapPreview();
++  void snapTo(const CBox &outer);
+   bool doButtonPress(Config::INTEGER barPadding, Config::INTEGER barButtonPadding, Config::INTEGER barHeight, Vector2D COORDS, bool BUTTONSRIGHT);
+ 
+   CBox assignedBoxGlobal();
+@@ -131,6 +137,12 @@ private:
+   bool m_bCancelledDown = false;
+   int m_touchId = 0;
+ 
++  // The preview last announced, empty when none is showing.
++  std::string m_snapPreview;
++  // A snapped window's size from before, and the size snapping gave it.
++  std::optional<Vector2D> m_sizeBeforeSnap;
++  Vector2D m_snappedSize;
++
+   // store hover state for buttons as a bitfield
+   unsigned int m_iButtonHoverState = 0;
+ 
+diff --git a/globals.hpp b/globals.hpp
+index b28987f..8d7b928 100644
+--- a/globals.hpp
++++ b/globals.hpp
+@@ -47,7 +47,7 @@ struct SOmarchyFloatingGlobalState {
+     SP<Config::Values::CIntValue> barButtonPadding;
+     SP<Config::Values::CIntValue> buttonRounding;
+     SP<Config::Values::CIntValue> buttonBorderSize;
+-    SP<Config::Values::CBoolValue> barBlur, barTitleEnabled, barAppIcon, barPartOfWindow, barPrecedenceOverBorder, enabled, iconOnHover;
++    SP<Config::Values::CBoolValue> barBlur, barTitleEnabled, barAppIcon, barPartOfWindow, barPrecedenceOverBorder, enabled, iconOnHover, edgeSnap;
+     SP<Config::Values::CStringValue> barTextFont, barTextAlign, barButtonsAlignment, onDoubleClick, workspaceTag;
+   } config;
+ };
+diff --git a/main.cpp b/main.cpp
+index 2678274..75a01e7 100644
+--- a/main.cpp
++++ b/main.cpp
+@@ -218,6 +218,10 @@ static PLUGIN_DESCRIPTION_INFO initializeOmarchyFloating(HANDLE handle) {
+   g_pOmarchyFloatingGlobalState->config.workspaceTag =
+       makeShared<Config::Values::CStringValue>("plugin:hyprbars:workspace_tag", "Restrict bars to windows with this tag", "");
+ 
++  g_pOmarchyFloatingGlobalState->config.edgeSnap =
++      makeShared<Config::Values::CBoolValue>("plugin:hyprbars:edge_snap", "Snap a window dragged to a side edge into that half of the screen, or to the top to fill it", false);
++
++  HyprlandAPI::addConfigValueV2(OMARCHY_FLOATING_PHANDLE, g_pOmarchyFloatingGlobalState->config.edgeSnap);
+   HyprlandAPI::addConfigValueV2(OMARCHY_FLOATING_PHANDLE, g_pOmarchyFloatingGlobalState->config.barColor);
+   HyprlandAPI::addConfigValueV2(OMARCHY_FLOATING_PHANDLE, g_pOmarchyFloatingGlobalState->config.textColor);
+   HyprlandAPI::addConfigValueV2(OMARCHY_FLOATING_PHANDLE, g_pOmarchyFloatingGlobalState->config.inactiveBarColor);
+diff --git a/tools/verify.py b/tools/verify.py
+index a344a8d..888e854 100644
+--- a/tools/verify.py
++++ b/tools/verify.py
+@@ -7,6 +7,7 @@ import argparse
+ import json
+ import os
+ import re
++import socket
+ from pathlib import Path
+ import subprocess
+ import tempfile
+@@ -331,6 +332,48 @@ end
+     assert top['at'][1] >= 32, top
+     print('PASS: real pointer titlebar drags move the window to any edge without snapping and keep its titlebar on screen', flush=True)
+ 
++    # Edge snapping is off by default, as checked above, and on when asked for.
++    ctl('eval', 'hl.config({ plugin = { hyprbars = { edge_snap = true } } })')
++    ctl('dispatch', 'hl.dsp.window.center()')
++    time.sleep(.3)
++    events = socket.socket(socket.AF_UNIX)
++    events.connect(str(scratch / 'hypr' / env['HYPRLAND_INSTANCE_SIGNATURE'] / '.socket2.sock'))
++    before = client()
++    left = drag_to(1, 360)
++    capture('snapped-left')
++    assert left['at'][0] <= 14 and 600 <= left['size'][0] <= 632 and left['size'][1] >= 720, left
++    assert left['at'][1] >= 30, left
++    events.settimeout(1)
++    seen = events.recv(65536).decode(errors='replace')
++    events.close()
++    assert 'omarchysnap>>show,' in seen and 'omarchysnap>>hide' in seen, seen
++    print('PASS: a titlebar drag to the left edge previews and snaps to the left half', flush=True)
++    away = drag_to(650, 220)
++    assert away['size'] == before['size'], (before, away)
++    print('PASS: dragging a snapped window away restores its size', flush=True)
++    right = drag_to(1279, 360)
++    capture('snapped-right')
++    assert right['at'][0] >= 640 and right['at'][0] + right['size'][0] <= 1280 and 600 <= right['size'][0] <= 632, right
++    print('PASS: a titlebar drag to the right edge snaps to the right half', flush=True)
++    drag_to(650, 220)
++    top = drag_to(640, 1)
++    capture('snapped-top')
++    assert top['fullscreen'] == 0 and top['at'][0] <= 14 and top['size'][0] >= 1250 and top['size'][1] >= 720, top
++    assert top['at'][1] >= 30, top
++    restored = drag_to(650, 220)
++    assert restored['size'] == before['size'], (before, restored)
++    print('PASS: a titlebar drag to the top edge fills the screen, and dragging away restores', flush=True)
++    # Touching an edge and moving away again before letting go does nothing.
++    window = client()
++    x, y = window['at'][0] + 220, window['at'][1] - 15
++    pointer([f'move {x} {y}', 'wait 450', 'down', 'wait 120', f'move {x - 20} {y}', 'wait 60', 'move 1 360', 'wait 150', 'move 500 300', 'wait 150', 'up'])
++    assert client()['size'] == window['size'], (window, client())
++    print('PASS: leaving the edge before the release cancels the snap', flush=True)
++    ctl('eval', 'hl.config({ plugin = { hyprbars = { edge_snap = false } } })')
++    ctl('dispatch', 'hl.dsp.window.center()')
++    time.sleep(.3)
++    original = client()
++
+     window = client()
+     x, y = window['at'][0] + 120, window['at'][1] - 15
+     pointer([f'move {x} {y}', 'wait 450', 'down', 'up', 'wait 100', 'down', 'up'])
