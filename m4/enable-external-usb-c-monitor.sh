@@ -74,7 +74,6 @@ if has_flag "$dtb" "${nodes[0]}" && has_flag "$dtb" "${nodes[1]}"; then
 fi
 
 # Build the overlay and prove it on a copy
-[ "$mode" = --check ] || step "1/3 Test"
 {
   printf '/dts-v1/;\n/plugin/;\n'
   for node in "${nodes[@]}"; do
@@ -86,17 +85,23 @@ fdtoverlay -i "$dtb" -o "$work/test.dtb" "$work/overlay.dtbo"
 for node in "${nodes[@]}"; do
   has_flag "$work/test.dtb" "$node" || die "test failed: $node did not get the flag"
 done
-echo "The change applies cleanly to a temporary copy of $dtb"
 if [ "$mode" = --check ]; then
-  echo "Dry run passed. Nothing on your system was changed."
+  echo "Dry run passed: the fix works on a spare copy. Nothing on your Mac was changed."
   exit 0
 fi
 
-# Back up the boot images, unless the overlay is already in them
-step "2/3 Backup"
 if [ -e "$overlay" ]; then
-  echo "Overlay already installed; keeping the existing backup."
-else
+  cat <<EOF
+The monitor fix is already installed. Nothing to do.
+
+  Monitor not working? Run this script with --undo, reboot, then run it again.
+  Want to remove the fix? Run this script with --undo.
+EOF
+  exit 0
+fi
+
+# Back up the boot images before changing them
+step "1/2 Backup"
   cat >"$work/restore-linux-boot-from-macos.sh" <<'EOF'
 #!/bin/bash
 # Run from macOS only, if Linux will not boot:
@@ -122,6 +127,10 @@ EOF
     trap "umount $1" EXIT
     dest="$1/m4-usbc-boot-backup"
     free=$(df --output=avail -k "$1" | tail -1)
+    # An earlier backup is replaced below, so its space counts as free
+    for f in "$dest"/boot*.bin; do
+      if [ -f "$f" ]; then free=$((free + $(du -k "$f" | cut -f1))); fi
+    done
     [ "$free" -ge 61440 ] || { echo "ERROR: less than 60 MB free on the EFI partition" >&2; exit 1; }
     mkdir -p "$dest"
     rm -f "$dest"/boot*.bin
@@ -137,7 +146,7 @@ EOF
 
   esp_name=$(lsblk -dno LABEL "/dev/disk/by-partuuid/$esp_uuid" 2>/dev/null || true)
   cat <<EOF
-Boot images backed up to the Linux EFI partition.
+Saved a copy of your current boot files, in case Linux will not start.
 
 ------------------------------------------------------------------
 EMERGENCY ONLY - DO NOT RUN NOW. Save these on your phone.
@@ -149,9 +158,8 @@ Use them only if Linux will not boot: start macOS, open Terminal.
 If the file is not found, run: ls /Volumes
 ------------------------------------------------------------------
 EOF
-fi
 
-step "3/3 Install"
+step "2/2 Install"
 read -rp "Install the overlay and rebuild the boot image? Type yes: " answer
 [ "$answer" = yes ] || { echo "Not installed."; exit 1; }
 
