@@ -34,6 +34,15 @@ rebuild() {
   fi
 }
 
+# A mirror toggle left on would make an external monitor copy the laptop screen
+mirror_off() {
+  if command -v omarchy >/dev/null && omarchy hyprland monitor internal mirror off; then
+    echo "Display mirroring is off, so a second monitor extends your desktop."
+  else
+    echo "Could not turn mirroring off. If the monitor mirrors, press Super+Ctrl+Alt+Delete."
+  fi
+}
+
 mode=${1:-install}
 case $mode in
   install | --check | --undo) ;;
@@ -91,8 +100,9 @@ if [ "$mode" = --check ]; then
 fi
 
 if [ -e "$overlay" ]; then
+  echo "The monitor fix is already installed."
+  mirror_off
   cat <<EOF
-The monitor fix is already installed. Nothing to do.
 
   Monitor not working? Run this script with --undo, reboot, then run it again.
   Want to remove the fix? Run this script with --undo.
@@ -170,12 +180,7 @@ for node in "${nodes[@]}"; do
     die "the rebuilt device tree is missing the flag. Run: bash $0 --undo"
 done
 
-# A mirror toggle left on would make the new monitor copy the laptop screen
-if command -v omarchy >/dev/null && omarchy hyprland monitor internal mirror off; then
-  echo "Display mirroring is off, so a second monitor extends your desktop."
-else
-  echo "Could not turn mirroring off. If the monitor mirrors, press Super+Ctrl+Alt+Delete."
-fi
+mirror_off
 
 cat <<'EOF'
 
