@@ -22,7 +22,12 @@ overlay_lib=/usr/lib/omarchy-mac/boot/dtb-overlays.sh
 esp_mnt=/run/.system-efi
 
 die() { echo "ERROR: $*" >&2; exit 1; }
-step() { printf '\n== %s ==\n' "$*"; }
+# Section heading; bold only on a terminal
+step() {
+  local bold="" off=""
+  if [ -t 1 ]; then bold=$'\e[1m' off=$'\e[0m'; fi
+  printf '\n%s== %s ==%s\n\n' "$bold" "$*" "$off"
+}
 
 rebuild() {
   local log
@@ -36,18 +41,20 @@ rebuild() {
 
 # A mirror toggle left on would make an external monitor copy the laptop screen
 mirror_off() {
-  echo
-  echo "Turning display mirroring off, so an external monitor extends your desktop."
+  step "Display mirroring"
+  echo "  Turning mirroring off, so an external monitor extends your desktop."
   if ! command -v omarchy >/dev/null || ! omarchy hyprland monitor internal mirror off; then
-    echo "Could not turn it off. Use the options below to switch it yourself."
+    echo "  Could not turn it off. Use one of the options below."
   fi
   cat <<'EOF'
-Where the setting lives (the file exists only while mirroring is on):
-  ~/.local/state/omarchy/toggles/hypr/internal-monitor-mirror.lua
-To mirror instead, with the monitor connected, use any of these:
-  - press Super+Ctrl+Alt+Delete (press again to extend)
-  - press Super+Ctrl+D and choose Mirror
-  - run: omarchy hyprland monitor internal mirror on
+
+  To mirror instead (with the monitor connected), pick one:
+    Super+Ctrl+Alt+Delete    toggles between mirror and extend
+    Super+Ctrl+D             display panel, choose Mirror
+    omarchy hyprland monitor internal mirror on
+
+  The setting is this file, which exists only while mirroring is on:
+    ~/.local/state/omarchy/toggles/hypr/internal-monitor-mirror.lua
 EOF
 }
 
@@ -108,12 +115,13 @@ if [ "$mode" = --check ]; then
 fi
 
 if [ -e "$overlay" ]; then
-  echo "The monitor fix is already installed."
+  step "Already installed"
+  echo "  The monitor fix is already on this Mac. No boot files were changed."
   mirror_off
+  step "If you need to"
   cat <<EOF
-
-  Monitor not working? Run this script with --undo, reboot, then run it again.
-  Want to remove the fix? Run this script with --undo.
+  Fix a dark monitor:  run with --undo, reboot, then run again
+  Remove the fix:      run with --undo
 EOF
   exit 0
 fi
@@ -164,17 +172,17 @@ EOF
 
   esp_name=$(lsblk -dno LABEL "/dev/disk/by-partuuid/$esp_uuid" 2>/dev/null || true)
   cat <<EOF
-Saved a copy of your current boot files, in case Linux will not start.
+  Saved a copy of your current boot files, in case Linux will not start.
 
-------------------------------------------------------------------
-EMERGENCY ONLY - DO NOT RUN NOW. Save these on your phone.
-Use them only if Linux will not boot: start macOS, open Terminal.
+  +--------------------------------------------------------------+
+  | EMERGENCY ONLY - do not run now. Save these on your phone.   |
+  +--------------------------------------------------------------+
+  If Linux will not boot, start macOS, open Terminal and run:
 
-  sudo diskutil mount $esp_uuid
-  sudo bash "/Volumes/${esp_name:-<EFI volume>}/m4-usbc-boot-backup/restore-linux-boot-from-macos.sh"
+    sudo diskutil mount $esp_uuid
+    sudo bash "/Volumes/${esp_name:-<EFI volume>}/m4-usbc-boot-backup/restore-linux-boot-from-macos.sh"
 
-If the file is not found, run: ls /Volumes
-------------------------------------------------------------------
+  If the file is not found, run: ls /Volumes
 EOF
 
 step "2/2 Install"
@@ -190,10 +198,9 @@ done
 
 mirror_off
 
+step "Done - next steps"
 cat <<'EOF'
-
-Done. Next:
   1. Reboot.
   2. Plug in the monitor (try the other port if it stays dark).
-  3. Arrange the displays with Super+Ctrl+D (Mirror / Extend is there too).
+  3. Arrange the displays with Super+Ctrl+D.
 EOF
