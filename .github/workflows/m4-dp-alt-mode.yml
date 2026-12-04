@@ -1,13 +1,13 @@
-name: m4-dp-alt-mode package
+name: m4 packages
 
 # On main, release-please keeps a release PR open for feat: and fix: commits
-# under m4/package. Merging that PR creates the release, and the package built
-# from that commit is attached to it.
+# under each package folder. Merging that PR creates the release, and the package
+# built from that commit is attached to it.
 on:
   push:
     branches: [main]
   pull_request:
-    paths: [m4/package/**, .github/workflows/m4-dp-alt-mode.yml]
+    paths: [m4/package/**, m4/deep-sleep/**, .github/workflows/m4-dp-alt-mode.yml]
 
 permissions:
   contents: read
@@ -23,6 +23,8 @@ jobs:
     outputs:
       created: ${{ steps.rp.outputs['m4/package--release_created'] }}
       tag: ${{ steps.rp.outputs['m4/package--tag_name'] }}
+      sleep_created: ${{ steps.rp.outputs['m4/deep-sleep--release_created'] }}
+      sleep_tag: ${{ steps.rp.outputs['m4/deep-sleep--tag_name'] }}
     steps:
       - uses: googleapis/release-please-action@v4
         id: rp
@@ -71,4 +73,47 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.release-please.outputs.tag }}
+        run: gh release upload "$TAG" dist/* --clobber
+
+  # The package is one systemd unit, m4/deep-sleep/m4-deep-sleep.service.
+  # Nothing is compiled.
+  build-deep-sleep:
+    needs: release-please
+    if: ${{ !cancelled() && needs.release-please.result != 'failure' }}
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          useradd -m builder
+          cp -r m4/deep-sleep /tmp/build
+          chown -R builder /tmp/build
+          su builder -c 'cd /tmp/build && PKGEXT=.pkg.tar.zst makepkg --nodeps'
+          mkdir dist
+          cp /tmp/build/*.pkg.tar.zst dist/
+          (cd dist && sha256sum *.pkg.tar.zst > SHA256SUMS)
+          tar -tf dist/*.pkg.tar.zst | grep -Fx usr/lib/systemd/system/m4-deep-sleep.service
+          tar -tf dist/*.pkg.tar.zst | grep -Fx usr/lib/systemd/system/multi-user.target.wants/m4-deep-sleep.service
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deep-sleep-package
+          path: dist/
+
+  publish-deep-sleep:
+    needs: [release-please, build-deep-sleep]
+    if: needs.release-please.outputs.sleep_created == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: deep-sleep-package
+          path: dist
+      - name: Attach the package to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.release-please.outputs.sleep_tag }}
         run: gh release upload "$TAG" dist/* --clobber

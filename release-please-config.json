@@ -6,7 +6,19 @@
       "component": "m4-dp-alt-mode",
       "include-component-in-tag": true,
       "initial-version": "1.0.0",
-      "extra-files": ["PKGBUILD"]
+      "extra-files": [
+        "PKGBUILD"
+      ]
+    },
+    "m4/deep-sleep": {
+      "release-type": "simple",
+      "component": "m4-deep-sleep",
+      "include-component-in-tag": true,
+      "initial-version": "1.0.0",
+      "extra-files": [
+        "PKGBUILD"
+      ]
     }
-  }
+  },
+  "separate-pull-requests": true
 }

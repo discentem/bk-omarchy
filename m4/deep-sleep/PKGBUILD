@@ -1,0 +1,17 @@
+# Deep sleep for the 13" M4 MacBook Air (J713) on Omarchy Mac.
+pkgname=m4-deep-sleep
+pkgver=1.0.0 # x-release-please-version
+pkgrel=1
+pkgdesc="Loads the Secure Enclave driver read-only so the M4 MacBook Air (J713) can deep sleep"
+arch=(any)
+url="https://github.com/discentem/bk-omarchy"
+license=(unknown)
+depends=(kmod systemd)
+source=(m4-deep-sleep.service)
+sha256sums=(4f5a32a949d43fe7e696a50613e3722c1b7be32e814a48d013043f220a2bbb8a)
+
+package() {
+  install -Dm644 m4-deep-sleep.service "$pkgdir/usr/lib/systemd/system/m4-deep-sleep.service"
+  install -d "$pkgdir/usr/lib/systemd/system/multi-user.target.wants"
+  ln -s ../m4-deep-sleep.service "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/m4-deep-sleep.service"
+}

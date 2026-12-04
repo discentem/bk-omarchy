@@ -1,0 +1,19 @@
+# Deep sleep on the M4 needs the Secure Enclave driver loaded
+# (aurora-silicon/linux#3465). keystore_only=1 leaves its shared storage unwritten.
+[Unit]
+Description=Load the Secure Enclave driver read-only for deep sleep
+ConditionFirmware=device-tree-compatible(apple,j713)
+# Touch ID needs other options, and Omarchy loads the driver for it
+ConditionPathExists=!/etc/omarchy-mac/touchid-on
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# The driver reads this partition as it loads and does not retry
+ExecStartPre=/usr/bin/udevadm wait --timeout=20 /dev/disk/by-partlabel/iBootSystemContainer
+ExecStart=/usr/bin/modprobe apple-sep keystore_only=1 xart_guard=2 trusted_keys=0 filevault_api=0
+TimeoutStartSec=30s
+
+[Install]
+WantedBy=multi-user.target
