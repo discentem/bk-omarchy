@@ -1,0 +1,6 @@
+/dts-v1/;
+/plugin/;
+
+/* Both USB-C PHYs, as aurora-silicon/linux commit 80208db does. */
+&{/soc/phy@402a90000} { apple,dp-alt-mode; };
+&{/soc/phy@40aa90000} { apple,dp-alt-mode; };

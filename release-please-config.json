@@ -1,0 +1,12 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "packages": {
+    "m4/package": {
+      "release-type": "simple",
+      "component": "m4-dp-alt-mode",
+      "include-component-in-tag": true,
+      "initial-version": "1.0.0",
+      "extra-files": ["PKGBUILD"]
+    }
+  }
+}
