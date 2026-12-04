@@ -6,6 +6,7 @@ My Omarchy customizations.
 - [dock](dock/): status dots and a section for minimized windows in the Omarchy dock.
 - [m4](m4/enable-external-usb-c-monitor.sh): enable a USB-C monitor on the 13" M4 MacBook Air. Tested on my machine (the macOS restore script is not). Changes how the Mac boots; read the header first.
 - [hypr](hypr/bk-hypr.sh): back up or set up my Hyprland customizations (`backup`, `setup`, `diff`), including keeping maximized windows clear of the dock. Snapping and the title bar buttons also need drag-snap.
+- [pkgs](pkgs/bk-pkgs.sh): install the apps I added on top of Omarchy (`check` only lists them).
 
 ## Disclaimer
 
