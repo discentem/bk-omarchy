@@ -35,6 +35,9 @@ jobs:
     container: archlinux:base-devel
     steps:
       - uses: actions/checkout@v4
+      # makepkg follows m4/package/PKGBUILD: its build() compiles dp-alt-mode.dtso
+      # into the .dtbo with dtc, and package() puts that file in the package.
+      # No compiled file is kept in git.
       - name: Build
         run: |
           pacman -Syu --noconfirm dtc
