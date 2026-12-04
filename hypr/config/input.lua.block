@@ -1,0 +1,7 @@
+-- Natural scrolling, like macOS, for both mice and the touchpad.
+hl.config({
+  input = {
+    natural_scroll = true,
+    touchpad = { natural_scroll = true },
+  },
+})
