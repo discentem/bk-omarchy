@@ -1,5 +1,5 @@
 diff --git a/barDeco.cpp b/barDeco.cpp
-index 27ecb4f..ed420f3 100644
+index 27ecb4f..222165e 100644
 --- a/barDeco.cpp
 +++ b/barDeco.cpp
 @@ -20,6 +20,7 @@
@@ -28,7 +28,19 @@ index 27ecb4f..ed420f3 100644
    if (!m_bDragPending || m_bTouchEv || !validMapped(m_pWindow) || m_touchId != 0)
      return;
  
-@@ -377,12 +382,18 @@ void COmarchyFloatingHyprBar::handleUpEvent(Event::SCallbackInfo &info) {
+@@ -269,7 +274,10 @@ void COmarchyFloatingHyprBar::handleDownEvent(Event::SCallbackInfo &info, std::o
+ 
+   if (!ON_DOUBLE_CLICK.empty() &&
+       std::chrono::duration_cast<std::chrono::milliseconds>(Time::steadyNow() - m_lastMouseDown).count() < 400 /* Arbitrary delay I found suitable */) {
+-    Config::Supplementary::executor()->spawn(windowCommand(ON_DOUBLE_CLICK, PWINDOW));
++    if (g_pOmarchyFloatingGlobalState->config.edgeSnap->value())
++      toggleFill();
++    else
++      Config::Supplementary::executor()->spawn(windowCommand(ON_DOUBLE_CLICK, PWINDOW));
+     m_bDragPending = false;
+   } else {
+     m_lastMouseDown = Time::steadyNow();
+@@ -377,12 +385,18 @@ void COmarchyFloatingHyprBar::handleUpEvent(Event::SCallbackInfo &info) {
  
    if (m_bDraggingThis) {
      const bool MOVING = !m_bTouchEv && g_layoutManager->dragController()->mode() == MBIND_MOVE;
@@ -47,7 +59,17 @@ index 27ecb4f..ed420f3 100644
  
      LOG(Log::DEBUG, "[hyprbars] Dragging ended on {:x}", (uintptr_t)m_pWindow.lock().get());
    }
-@@ -410,12 +421,100 @@ void COmarchyFloatingHyprBar::handleMovement() {
+@@ -402,7 +416,8 @@ void COmarchyFloatingHyprBar::handleMovement() {
+   if (maximized)
+     Fullscreen::controller()->setFullscreenMode(window, Fullscreen::FSMODE_NONE);
+ 
+-  if (maximized) {
++  // A tiled window goes back to its tile; only a floating one follows the pointer.
++  if (maximized && window->isFloating()) {
+     auto box = window->layoutTarget()->position();
+     const auto reserved = window->getFullWindowReservedArea();
+     box.x = cursor.x - box.w * anchor;
+@@ -410,12 +425,139 @@ void COmarchyFloatingHyprBar::handleMovement() {
      g_layoutManager->setTargetGeom(box, window->layoutTarget());
      window->layoutTarget()->warpPositionSize();
    }
@@ -145,14 +167,75 @@ index 27ecb4f..ed420f3 100644
 +  g_layoutManager->setTargetGeom(box, window->layoutTarget());
 +}
 +
++// Fills the work area as an ordinary floating window, and puts it back on the
++// next call. Hyprland's maximized state is left alone on purpose: a window it
++// lets draw over a maximized one does not get the clicks made on it.
++void COmarchyFloatingHyprBar::toggleFill() {
++  constexpr double GAP = 8;
++
++  const auto window = m_pWindow.lock();
++  if (!validMapped(window))
++    return;
++
++  // Maximized some other way: bring it out.
++  if (Fullscreen::controller()->isFullscreen(window, Fullscreen::FSMODE_MAXIMIZED)) {
++    Fullscreen::controller()->setFullscreenMode(window, Fullscreen::FSMODE_NONE);
++    return;
++  }
++
++  // A tiled window has no box of its own to fill, so it is maximized.
++  if (!window->isFloating()) {
++    Fullscreen::controller()->setFullscreenMode(window, Fullscreen::FSMODE_MAXIMIZED);
++    return;
++  }
++
++  const auto monitor = window->m_monitor.lock();
++  if (!monitor)
++    return;
++
++  const auto box = window->layoutTarget()->position();
++  if (m_boxBeforeFill && std::abs(box.w - m_snappedSize.x) < 2 && std::abs(box.h - m_snappedSize.y) < 2) {
++    g_layoutManager->setTargetGeom(*m_boxBeforeFill, window->layoutTarget());
++    m_boxBeforeFill.reset();
++    m_sizeBeforeSnap.reset();
++    return;
++  }
++
++  const auto work = monitor->logicalBoxMinusReserved();
++  m_boxBeforeFill = box;
++  snapTo(CBox{work.x + GAP, work.y + GAP, work.w - GAP * 2, work.h - GAP * 2});
++}
++
  void COmarchyFloatingHyprBar::keepTitlebarReachable() {
    // A window dropped with its titlebar under a top bar or off the screen
    // can't be dragged back, so keep the reserved top (border and titlebar)
+@@ -453,7 +595,10 @@ bool COmarchyFloatingHyprBar::doButtonPress(Config::INTEGER barPadding, Config::
+ 
+     if (VECINRECT(COORDS, currentPos.x, currentPos.y, currentPos.x + b.size + barButtonPadding, currentPos.y + b.size)) {
+       // hit on close
+-      Config::Supplementary::executor()->spawn(windowCommand(b.cmd, m_pWindow.lock()));
++      if (b.shape == "maximize" && g_pOmarchyFloatingGlobalState->config.edgeSnap->value())
++        toggleFill();
++      else
++        Config::Supplementary::executor()->spawn(windowCommand(b.cmd, m_pWindow.lock()));
+       return true;
+     }
+ 
+@@ -1029,7 +1174,8 @@ void COmarchyFloatingHyprBar::updateRules() {
+   }
+   const auto workspaceTag = g_pOmarchyFloatingGlobalState->config.workspaceTag->value();
+   if (!workspaceTag.empty())
+-    m_hidden = m_hidden || !PWINDOW->isFloating() || !PWINDOW->m_ruleApplicator->m_tagKeeper.isTagged(workspaceTag);
++    m_hidden = m_hidden || (!PWINDOW->isFloating() && !g_pOmarchyFloatingGlobalState->config.tiledBars->value()) ||
++        !PWINDOW->m_ruleApplicator->m_tagKeeper.isTagged(workspaceTag);
+   if (PWINDOW->m_ruleApplicator->m_otherProps.props.contains(g_pOmarchyFloatingGlobalState->barColorRuleIdx))
+     m_bForcedBarColor = CHyprColor(
+         Config::ParserUtils::parseColor(PWINDOW->m_ruleApplicator->m_otherProps.props.at(g_pOmarchyFloatingGlobalState->barColorRuleIdx)->effect).value_or(0));
 diff --git a/barDeco.hpp b/barDeco.hpp
-index e8046b5..bd36353 100644
+index e8046b5..0915968 100644
 --- a/barDeco.hpp
 +++ b/barDeco.hpp
-@@ -111,6 +111,12 @@ private:
+@@ -111,6 +111,14 @@ private:
    void clearTopEdgeCursor();
    void handleMovement();
    void keepTitlebarReachable();
@@ -162,10 +245,12 @@ index e8046b5..bd36353 100644
 +  void updateSnapPreview();
 +  void hideSnapPreview();
 +  void snapTo(const CBox &outer);
++  // What the maximize button and a double click do with edge snapping on.
++  void toggleFill();
    bool doButtonPress(Config::INTEGER barPadding, Config::INTEGER barButtonPadding, Config::INTEGER barHeight, Vector2D COORDS, bool BUTTONSRIGHT);
  
    CBox assignedBoxGlobal();
-@@ -131,6 +137,12 @@ private:
+@@ -131,6 +139,14 @@ private:
    bool m_bCancelledDown = false;
    int m_touchId = 0;
  
@@ -174,40 +259,47 @@ index e8046b5..bd36353 100644
 +  // A snapped window's size from before, and the size snapping gave it.
 +  std::optional<Vector2D> m_sizeBeforeSnap;
 +  Vector2D m_snappedSize;
++  // Where a window filled by toggleFill() goes back to.
++  std::optional<CBox> m_boxBeforeFill;
 +
    // store hover state for buttons as a bitfield
    unsigned int m_iButtonHoverState = 0;
  
 diff --git a/globals.hpp b/globals.hpp
-index b28987f..8d7b928 100644
+index b28987f..075bdbe 100644
 --- a/globals.hpp
 +++ b/globals.hpp
-@@ -47,7 +47,7 @@ struct SOmarchyFloatingGlobalState {
+@@ -47,7 +47,8 @@ struct SOmarchyFloatingGlobalState {
      SP<Config::Values::CIntValue> barButtonPadding;
      SP<Config::Values::CIntValue> buttonRounding;
      SP<Config::Values::CIntValue> buttonBorderSize;
 -    SP<Config::Values::CBoolValue> barBlur, barTitleEnabled, barAppIcon, barPartOfWindow, barPrecedenceOverBorder, enabled, iconOnHover;
 +    SP<Config::Values::CBoolValue> barBlur, barTitleEnabled, barAppIcon, barPartOfWindow, barPrecedenceOverBorder, enabled, iconOnHover, edgeSnap;
++    SP<Config::Values::CBoolValue>   tiledBars;
      SP<Config::Values::CStringValue> barTextFont, barTextAlign, barButtonsAlignment, onDoubleClick, workspaceTag;
    } config;
  };
 diff --git a/main.cpp b/main.cpp
-index 2678274..75a01e7 100644
+index 2678274..48f17ef 100644
 --- a/main.cpp
 +++ b/main.cpp
-@@ -218,6 +218,10 @@ static PLUGIN_DESCRIPTION_INFO initializeOmarchyFloating(HANDLE handle) {
+@@ -218,6 +218,14 @@ static PLUGIN_DESCRIPTION_INFO initializeOmarchyFloating(HANDLE handle) {
    g_pOmarchyFloatingGlobalState->config.workspaceTag =
        makeShared<Config::Values::CStringValue>("plugin:hyprbars:workspace_tag", "Restrict bars to windows with this tag", "");
  
 +  g_pOmarchyFloatingGlobalState->config.edgeSnap =
-+      makeShared<Config::Values::CBoolValue>("plugin:hyprbars:edge_snap", "Snap a window dragged to a side edge into that half of the screen, or to the top to fill it", false);
++      makeShared<Config::Values::CBoolValue>("plugin:hyprbars:edge_snap", "Snap a window dragged to a side edge into that half of the screen, or to the top to fill it; the maximize button and a double click fill without maximizing", false);
 +
 +  HyprlandAPI::addConfigValueV2(OMARCHY_FLOATING_PHANDLE, g_pOmarchyFloatingGlobalState->config.edgeSnap);
++
++  g_pOmarchyFloatingGlobalState->config.tiledBars =
++      makeShared<Config::Values::CBoolValue>("plugin:hyprbars:tiled_bars", "Draw bars on tiled windows too, not only floating ones", false);
++  HyprlandAPI::addConfigValueV2(OMARCHY_FLOATING_PHANDLE, g_pOmarchyFloatingGlobalState->config.tiledBars);
    HyprlandAPI::addConfigValueV2(OMARCHY_FLOATING_PHANDLE, g_pOmarchyFloatingGlobalState->config.barColor);
    HyprlandAPI::addConfigValueV2(OMARCHY_FLOATING_PHANDLE, g_pOmarchyFloatingGlobalState->config.textColor);
    HyprlandAPI::addConfigValueV2(OMARCHY_FLOATING_PHANDLE, g_pOmarchyFloatingGlobalState->config.inactiveBarColor);
 diff --git a/tools/verify.py b/tools/verify.py
-index a344a8d..888e854 100644
+index a344a8d..4c05d7b 100644
 --- a/tools/verify.py
 +++ b/tools/verify.py
 @@ -7,6 +7,7 @@ import argparse
@@ -218,7 +310,7 @@ index a344a8d..888e854 100644
  from pathlib import Path
  import subprocess
  import tempfile
-@@ -331,6 +332,48 @@ end
+@@ -331,6 +332,76 @@ end
      assert top['at'][1] >= 32, top
      print('PASS: real pointer titlebar drags move the window to any edge without snapping and keep its titlebar on screen', flush=True)
  
@@ -259,6 +351,34 @@ index a344a8d..888e854 100644
 +    pointer([f'move {x} {y}', 'wait 450', 'down', 'wait 120', f'move {x - 20} {y}', 'wait 60', 'move 1 360', 'wait 150', 'move 500 300', 'wait 150', 'up'])
 +    assert client()['size'] == window['size'], (window, client())
 +    print('PASS: leaving the edge before the release cancels the snap', flush=True)
++    # With snapping on, a double click and the maximize button fill the screen
++    # without Hyprland's maximized state, and put the window back.
++    def double_click():
++      w = client()
++      pointer([f'move {w["at"][0] + 120} {w["at"][1] - 15}', 'wait 450', 'down', 'up', 'wait 100', 'down', 'up', 'wait 300'])
++      return client()
++    ctl('dispatch', 'hl.dsp.window.center()')
++    time.sleep(.5)
++    start = client()
++    filled = double_click()
++    assert filled['fullscreen'] == 0 and filled['size'][0] >= 1250 and filled['size'][1] >= 720, filled
++    back = double_click()
++    assert back['size'] == start['size'] and back['at'] == start['at'], (start, back)
++    ctl('eval', 'hl.plugin.hyprbars.add_button({ bg_color = "rgb(9ece6a)", fg_color = "rgb(1a1b26)", size = 18, icon = "M", shape = "maximize", action = "false" })')
++    time.sleep(.3)
++    option = lambda name: int(re.search(r'int: (\d+)', ctl('getoption', f'plugin:hyprbars:{name}')).group(1))
++    def press_maximize():
++      w = client()
++      x = w['at'][0] + w['size'][0] - option('bar_padding') - option('bar_button_padding') - 18 - 9
++      pointer([f'move {x} {w["at"][1] - 15}', 'wait 450', 'down', 'wait 80', 'up', 'wait 300'])
++      return client()
++    filled = press_maximize()
++    assert filled['fullscreen'] == 0 and filled['size'][0] >= 1250, filled
++    back = press_maximize()
++    assert back['size'] == start['size'] and back['at'] == start['at'], (start, back)
++    print('PASS: with snapping on, double click and the maximize button fill and restore without maximizing', flush=True)
++    ctl('reload')
++    time.sleep(.3)
 +    ctl('eval', 'hl.config({ plugin = { hyprbars = { edge_snap = false } } })')
 +    ctl('dispatch', 'hl.dsp.window.center()')
 +    time.sleep(.3)
@@ -267,3 +387,39 @@ index a344a8d..888e854 100644
      window = client()
      x, y = window['at'][0] + 120, window['at'][1] - 15
      pointer([f'move {x} {y}', 'wait 450', 'down', 'up', 'wait 100', 'down', 'up'])
+@@ -437,6 +508,35 @@ end
+     assert client()['at'][1] < 30, client()
+     capture('workspace-untagged-no-titlebar')
+     print('PASS: workspace-scoped titlebars release space immediately when tiled or untagged', flush=True)
++
++    # With tiled_bars, a tiled window keeps its bar, and its maximize button
++    # maximizes it and puts it back.
++    ctl('eval', 'hl.config({ plugin = { hyprbars = { tiled_bars = true, edge_snap = true, bar_buttons_alignment = "left", bar_padding = 10 } } })')
++    ctl('eval', 'hl.plugin.hyprbars.add_button({ bg_color = "rgb(9ece6a)", fg_color = "rgb(1a1b26)", size = 18, icon = "M", shape = "maximize", action = "true" })')
++    ctl('dispatch', f'hl.dsp.window.tag({{ tag = "+floating-test", window = "address:{second_address}" }})')
++    ctl('dispatch', f'hl.dsp.window.float({{ action = "disable", window = "address:{second_address}" }})')
++    ctl('dispatch', f'hl.dsp.window.fullscreen({{ mode = "maximized", action = "unset", window = "address:{second_address}" }})')
++    time.sleep(.5)
++    tiled = client()
++    assert not tiled['floating'] and tiled['at'][1] >= 30 and not tiled['fullscreen'], tiled
++    capture('tiled-with-titlebar')
++
++    def press_maximize():
++      window = client()
++      # Second button from the left: after the close button added by the config.
++      # Moved there first, so the press lands on a bar that has seen the pointer.
++      x, y = window['at'][0] + 10 + 18 + 5 + 9, window['at'][1] - 15
++      time.sleep(.5)
++      pointer([f'move {x} {y}', 'wait 150', 'down', 'wait 80', 'up'])
++      time.sleep(.5)
++      return client()
++
++    filled = press_maximize()
++    capture('tiled-maximized')
++    assert filled['fullscreen'] == 1 and filled['at'][1] >= 30, filled
++    restored = press_maximize()
++    assert not restored['fullscreen'] and not restored['floating'] and restored['size'] == tiled['size'], restored
++    print('PASS: tiled_bars gives a tiled window a bar whose maximize button toggles', flush=True)
+   finally:
+     if secondary and secondary.poll() is None:
+       secondary.terminate()
