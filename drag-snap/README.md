@@ -1,11 +1,13 @@
 # drag-snap
 
-macOS-style drag-to-edge snapping for floating windows on Omarchy.
+macOS-style drag-to-edge snapping for floating windows on Omarchy, plus title bar
+buttons on tiled windows.
 
 - Drag a title bar to the left or right edge to fill that half.
 - Drag it to the top to fill the screen (title bar stays).
 - An outline previews where the window will land.
 - Drag a snapped window away to get its old size back.
+- A maximize button, and title bars on tiled windows as well as floating ones.
 
 It is a patch to [omarchy-hyprland-titlebars](https://github.com/omacom/omarchy-hyprland-titlebars)
 v0.7.2 plus a small Omarchy shell plugin that draws the outline.

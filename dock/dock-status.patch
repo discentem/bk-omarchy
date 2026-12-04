@@ -1,0 +1,225 @@
+diff -ru a/DockModel.js b/DockModel.js
+--- a/DockModel.js	2026-12-03 22:54:02.208577846 -0500
++++ b/DockModel.js	2026-12-03 22:54:02.209019569 -0500
+@@ -281,6 +281,27 @@
+   return picked < 0 ? -1 : candidates[picked]
+ }
+ 
++// The dot under an app: "open" while it has a window on a workspace (maximized
++// ones included), "minimized" when every window of it is minimized, and ""
++// when it is not running.
++function appStatus(windows) {
++  var list = windows || []
++  if (list.length === 0) return ""
++  return list.some(function(window) { return !window.minimized }) ? "open" : "minimized"
++}
++
++// One entry per minimized window, for the dock's section of them.
++function minimizedEntries(items) {
++  var out = []
++  for (var i = 0; i < (items || []).length; i++) {
++    var windows = items[i].windows || []
++    for (var j = 0; j < windows.length; j++) {
++      if (windows[j].minimized) out.push({ item: items[i], window: windows[j] })
++    }
++  }
++  return out
++}
++
+ if (typeof module !== "undefined") {
+   module.exports = {
+     normalizePosition: normalizePosition,
+@@ -301,6 +322,8 @@
+     orderWithKeyAt: orderWithKeyAt,
+     dropIndex: dropIndex,
+     pinsInOrder: pinsInOrder,
++    appStatus: appStatus,
++    minimizedEntries: minimizedEntries,
+     pickWindow: pickWindow,
+     pickClickWindow: pickClickWindow
+   }
+diff -ru a/Dock.qml b/Dock.qml
+--- a/Dock.qml	2026-12-03 22:54:02.207824319 -0500
++++ b/Dock.qml	2026-12-03 22:54:02.208269959 -0500
+@@ -3,6 +3,7 @@
+ import Quickshell.Hyprland
+ import Quickshell.Io
+ import qs.Commons
++import qs.services
+ import "DockModel.js" as DockModel
+ 
+ // An app dock: pinned apps, running apps, and a grid of every app. A floating
+@@ -16,9 +17,46 @@
+   property var shell: null
+   property var manifest: null
+ 
+-  readonly property var appLibrary: shell ? shell.appLibrary : null
+-  readonly property var dockConfig: shell && shell.shellConfig && shell.shellConfig.dock ? shell.shellConfig.dock : ({})
+-  readonly property var defaultDockConfig: shell && shell.defaultsConfig && shell.defaultsConfig.dock ? shell.defaultsConfig.dock : ({})
++  // The shell hands a plugin of the user's own neither its settings nor the
++  // whole app library, which the built-in dock gets, so this copy loads both
++  // itself. Without them it loses its pins, themed icons and app grid.
++  AppLibrary { id: ownLibrary; shell: root.shell }
++  readonly property var appLibrary: ownLibrary
++
++  property var userConfig: null
++  property var builtinConfig: null
++
++  // As the shell reads them: a valid user shell.json replaces the defaults.
++  function parseConfig(text) {
++    try {
++      var parsed = JSON.parse(String(text || ""))
++      return parsed && parsed.version === 1 ? parsed : null
++    } catch (e) {
++      return null
++    }
++  }
++
++  FileView {
++    path: Quickshell.env("HOME") + "/.config/omarchy/shell.json"
++    blockLoading: true
++    watchChanges: true
++    printErrors: false
++    onFileChanged: reload()
++    onLoaded: root.userConfig = root.parseConfig(text())
++    onLoadFailed: root.userConfig = null
++  }
++
++  FileView {
++    path: Quickshell.env("OMARCHY_PATH") + "/config/omarchy/shell.json"
++    blockLoading: true
++    watchChanges: true
++    onFileChanged: reload()
++    onLoaded: root.builtinConfig = root.parseConfig(text())
++  }
++
++  readonly property var activeConfig: userConfig || builtinConfig
++  readonly property var dockConfig: activeConfig && activeConfig.dock ? activeConfig.dock : ({})
++  readonly property var defaultDockConfig: builtinConfig && builtinConfig.dock ? builtinConfig.dock : ({})
+   readonly property string position: DockModel.normalizePosition(dockConfig.position)
+   readonly property bool vertical: DockModel.isVertical(position)
+   readonly property string visibility: DockModel.normalizeVisibility(dockConfig.visibility, dockConfig.autohide)
+@@ -118,6 +156,8 @@
+     return DockModel.orderItems(DockModel.buildItems(pinned, windows), root.order)
+   }
+ 
++  readonly property var minimizedEntries: DockModel.minimizedEntries(root.items)
++
+   readonly property var itemsByKey: {
+     var byKey = {}
+     for (var i = 0; i < root.items.length; i++) byKey[root.items[i].key] = root.items[i]
+diff -ru a/DockWindow.qml b/DockWindow.qml
+--- a/DockWindow.qml	2026-12-03 22:54:02.209325329 -0500
++++ b/DockWindow.qml	2026-12-03 22:54:02.209777286 -0500
+@@ -83,6 +83,11 @@
+   // straight to the edge of the dock.
+   readonly property int iconInset: Style.spacing.md
+   readonly property int slotSize: iconSize + iconInset * 2
++  // Status dots, in the colors of macOS's window buttons.
++  readonly property color openColor: "#30d158"
++  readonly property color minimizedColor: "#ffd60a"
++  readonly property int dotSize: Math.max(4, Math.round(iconSize * 0.14))
++  readonly property int minimizedCount: dock ? dock.minimizedEntries.length : 0
+   // An app that is starting pulses down to this.
+   readonly property real pulseOpacity: 0.7
+   // Room inward of the dock for its menus: the tallest, the apps button's,
+@@ -540,7 +545,8 @@
+     Grid {
+       id: slots
+       anchors.centerIn: parent
+-      columns: window.vertical ? 1 : appRepeater.count + 1
++      // The apps button and apps, then the divider and minimized windows.
++      columns: window.vertical ? 1 : appRepeater.count + 1 + (window.minimizedCount > 0 ? window.minimizedCount + 1 : 0)
+ 
+       AppsSlot {}
+ 
+@@ -550,6 +556,26 @@
+ 
+         delegate: AppSlot {}
+       }
++
++      // As on macOS, minimized windows wait past a divider at the end.
++      Item {
++        visible: window.minimizedCount > 0
++        width: window.vertical ? window.slotSize : window.iconInset * 2 + 1
++        height: window.vertical ? window.iconInset * 2 + 1 : window.slotSize
++
++        Rectangle {
++          anchors.centerIn: parent
++          width: window.vertical ? window.iconSize : 1
++          height: window.vertical ? 1 : window.iconSize
++          color: Util.alpha(Commons.Color.bar.text, 0.35)
++        }
++      }
++
++      Repeater {
++        model: window.dock ? window.dock.minimizedEntries : []
++
++        delegate: MinimizedSlot {}
++      }
+     }
+   }
+ 
+@@ -797,6 +823,14 @@
+       Behavior on scale { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+     }
+ 
++    StatusDot {
++      status: appSlot.modelData ? DockModel.appStatus(appSlot.modelData.windows) : ""
++      transform: Translate {
++        x: window.vertical ? 0 : appSlot.displayedShift
++        y: window.vertical ? appSlot.displayedShift : 0
++      }
++    }
++
+     // With animations off it holds still rather than spinning through
+     // zero-length steps.
+     SequentialAnimation {
+@@ -809,6 +843,47 @@
+     }
+   }
+ 
++  // A dot between the icon and the screen edge.
++  component StatusDot: Rectangle {
++    property string status: ""
++    readonly property int edge: Math.round((window.iconInset - window.dotSize) / 2)
++
++    visible: status !== ""
++    width: window.dotSize
++    height: window.dotSize
++    radius: width / 2
++    color: status === "minimized" ? window.minimizedColor : window.openColor
++    x: window.position === "left" ? edge : window.position === "right" ? window.slotSize - edge - width : Math.round((window.slotSize - width) / 2)
++    y: window.position === "top" ? edge : window.position === "bottom" ? window.slotSize - edge - height : Math.round((window.slotSize - height) / 2)
++  }
++
++  // One minimized window: its app's icon, and a click brings it back.
++  component MinimizedSlot: Slot {
++    id: minimizedSlot
++
++    required property var modelData
++
++    mouse.onClicked: function(event) {
++      if (event.button !== Qt.LeftButton || !window.dock) return
++      window.closeMenu()
++      window.dock.bringForward(minimizedSlot.modelData.window)
++    }
++
++    AppIcon {
++      x: window.iconInset
++      y: window.iconInset
++      width: window.iconSize
++      height: window.iconSize
++      source: window.dock ? window.dock.iconFor(minimizedSlot.modelData.item) : ""
++      scale: minimizedSlot.hovered ? 1.15 : 1
++      transformOrigin: window.popOrigin
++
++      Behavior on scale { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
++    }
++
++    StatusDot { status: "minimized" }
++  }
++
+   // A theme switch redraws Omarchy's app icons. The icon on screen stays until
+   // its successor has loaded, rather than blanking while it loads, and the new
+   // one fades in over it like the bar's palette.

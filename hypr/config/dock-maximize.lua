@@ -1,11 +1,23 @@
--- Maximizing a floating window stops above the dock. The stock dock hides under
--- a truly maximized window, so the maximize is undone and the window is resized
--- instead. Maximizing it again puts it back. Remove the require in hyprland.lua
--- to turn this off.
+-- Maximizing a window stops above the dock. A tiled window gets a wider bottom
+-- gap while it is maximized. A floating one has no gaps to widen, and the stock
+-- dock hides under a truly maximized window, so its maximize is undone and the
+-- window is resized instead. Maximizing it again puts it back. Remove the
+-- require in hyprland.lua to turn this off.
 local DOCK = 56    -- height kept free at the bottom
 local TITLEBAR = 32
 local EDGE = 2     -- window border
 local before = {}  -- address -> geometry to return to
+
+-- "f[1]" matches a workspace only while it has a maximized window.
+local gap = hl.get_config("general.gaps_out")
+local function side(name)
+  if type(gap) == "number" then return gap end
+  return gap and gap[name] or 10
+end
+hl.workspace_rule({
+  workspace = "f[1]",
+  gaps_out = { top = side("top"), left = side("left"), right = side("right"), bottom = DOCK },
+})
 
 local function later(fn)
   hl.timer(fn, { type = "oneshot", timeout = 20 })

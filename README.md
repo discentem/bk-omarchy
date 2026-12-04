@@ -2,9 +2,10 @@
 
 My Omarchy customizations.
 
-- [drag-snap](drag-snap/): drag a window to a screen edge to split or fill, with a preview.
+- [drag-snap](drag-snap/): drag a window to a screen edge to split or fill, with a preview, and title bar buttons (including maximize) on tiled windows too.
+- [dock](dock/): status dots and a section for minimized windows in the Omarchy dock.
 - [m4](m4/enable-external-usb-c-monitor.sh): enable a USB-C monitor on the 13" M4 MacBook Air. Tested on my machine (the macOS restore script is not). Changes how the Mac boots; read the header first.
-- [hypr](hypr/bk-hypr.sh): back up or set up my Hyprland customizations (`backup`, `setup`, `diff`). Drag-to-edge snapping also needs drag-snap.
+- [hypr](hypr/bk-hypr.sh): back up or set up my Hyprland customizations (`backup`, `setup`, `diff`), including keeping maximized windows clear of the dock. Snapping and the title bar buttons also need drag-snap.
 
 ## Disclaimer
 

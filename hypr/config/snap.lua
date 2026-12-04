@@ -19,7 +19,14 @@ if built_for and readable("/var/lib/pacman/local/" .. built_for .. "/desc") and 
   hl.plugin.load = function(path)
     if path ~= packaged then return load(path) end
     local result = load(dir .. "/titlebars.so")
-    if hl.plugin.hyprbars then hl.config({ plugin = { hyprbars = { edge_snap = true } } }) end
+    if hl.plugin.hyprbars then
+      hl.config({ plugin = { hyprbars = { edge_snap = true } } })
+      -- Titlebars on tiled windows too. A build loaded before this option
+      -- existed stays in use until log out, so check before setting it.
+      if hl.get_config("plugin.hyprbars.tiled_bars") ~= nil then
+        hl.config({ plugin = { hyprbars = { tiled_bars = true } } })
+      end
+    end
     return result
   end
 end
