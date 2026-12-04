@@ -1,9 +1,9 @@
 #!/bin/bash
 # Back up or set up my Hyprland customizations, and nothing else. Safe to rerun.
 #
-#   bash backup-or-setup-customizations.sh backup   copy my customizations from ~/.config/hypr into config/
-#   bash backup-or-setup-customizations.sh setup    apply them to ~/.config/hypr
-#   bash backup-or-setup-customizations.sh diff     show how the two differ (changes nothing)
+#   bash bk-hypr.sh backup   copy my customizations from ~/.config/hypr into config/
+#   bash bk-hypr.sh setup    apply them to ~/.config/hypr
+#   bash bk-hypr.sh diff     show how the two differ (changes nothing)
 #
 # What counts as a customization:
 #   - my own files: snap.lua and dock-maximize.lua
@@ -22,7 +22,7 @@ repo="$(cd "$(dirname "$0")" && pwd)/config"
 live="${XDG_CONFIG_HOME:-$HOME/.config}/hypr"
 backups="${XDG_STATE_HOME:-$HOME/.local/state}/bk-omarchy/hypr/backups"
 
-die() { echo "backup-or-setup-customizations.sh: $*" >&2; exit 1; }
+die() { echo "bk-hypr.sh: $*" >&2; exit 1; }
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -137,6 +137,6 @@ $errors"
     [ "$different" = 1 ] || echo "No differences."
     ;;
   *)
-    die "usage: bash backup-or-setup-customizations.sh backup|setup|diff"
+    die "usage: bash bk-hypr.sh backup|setup|diff"
     ;;
 esac
