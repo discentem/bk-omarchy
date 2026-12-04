@@ -1,0 +1,142 @@
+#!/bin/bash
+# Back up or set up my Hyprland customizations, and nothing else. Safe to rerun.
+#
+#   bash backup-or-setup-customizations.sh backup   copy my customizations from ~/.config/hypr into config/
+#   bash backup-or-setup-customizations.sh setup    apply them to ~/.config/hypr
+#   bash backup-or-setup-customizations.sh diff     show how the two differ (changes nothing)
+#
+# What counts as a customization:
+#   - my own files: snap.lua and dock-maximize.lua
+#   - in bindings.lua and input.lua, only the lines between
+#     "-- >>> bk-omarchy" and "-- <<< bk-omarchy"
+#   - in hyprland.lua, only the require lines for my two files
+# Everything else in those files is left as it is. setup saves each file it
+# changes under ~/.local/state/bk-omarchy/hypr/backups/ first.
+set -euo pipefail
+
+own=(snap.lua dock-maximize.lua)
+blocks=(bindings.lua input.lua)
+begin='-- >>> bk-omarchy'
+end='-- <<< bk-omarchy'
+repo="$(cd "$(dirname "$0")" && pwd)/config"
+live="${XDG_CONFIG_HOME:-$HOME/.config}/hypr"
+backups="${XDG_STATE_HOME:-$HOME/.local/state}/bk-omarchy/hypr/backups"
+
+die() { echo "backup-or-setup-customizations.sh: $*" >&2; exit 1; }
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# Markers must be absent, or one begin followed by one end
+check_markers() {
+  awk -v b="$begin" -v e="$end" '
+    $0 == b { if (n || open) bad = 1; open = 1; n++ }
+    $0 == e { if (!open) bad = 1; open = 0 }
+    END { exit (bad || open) }' "$1" || die "broken bk-omarchy markers in $1"
+}
+extract() { awk -v b="$begin" -v e="$end" '$0 == e { f = 0 } f { print } $0 == b { f = 1 }' "$1"; }
+
+# Print file $1 with its marked block replaced by $2, or the block appended
+with_block() {
+  if grep -qxF -- "$begin" "$1"; then
+    awk -v b="$begin" -v e="$end" -v src="$2" '
+      $0 == b { print; while ((getline line < src) > 0) print line; skip = 1; next }
+      $0 == e { skip = 0 }
+      !skip { print }' "$1"
+  else
+    cat "$1"
+    printf '\n%s\n' "$begin"
+    cat "$2"
+    printf '%s\n' "$end"
+  fi
+}
+
+has_require() { grep -qE "^[[:space:]]*require\(\"hypr\.$1\"\)" "$2"; }
+
+# Write into $work/new what each live file would look like after setup
+plan() {
+  mkdir -p "$work/new"
+  local f main="$live/hyprland.lua"
+  for f in "${own[@]}"; do
+    [ -f "$repo/$f" ] || die "missing $repo/$f"
+    cp "$repo/$f" "$work/new/$f"
+  done
+  for f in "${blocks[@]}"; do
+    [ -f "$repo/$f.block" ] || die "missing $repo/$f.block"
+    [ -f "$live/$f" ] || die "$live/$f not found; is this an Omarchy install?"
+    check_markers "$live/$f"
+    with_block "$live/$f" "$repo/$f.block" >"$work/new/$f"
+  done
+  [ -f "$main" ] || die "$main not found; is this an Omarchy install?"
+  cp "$main" "$work/new/hyprland.lua"
+  # snap.lua has to load before Omarchy's toggles
+  if ! has_require snap "$main"; then
+    grep -qx 'require("default.hypr.toggles")' "$main" ||
+      die "add require(\"hypr.snap\") to $main by hand, then rerun"
+    sed -i 's|^require("default.hypr.toggles")$|require("hypr.snap")\n&|' "$work/new/hyprland.lua"
+  fi
+  has_require dock-maximize "$main" ||
+    printf 'require("hypr.dock-maximize")\n' >>"$work/new/hyprland.lua"
+}
+
+case ${1:-} in
+  backup)
+    mkdir -p "$repo"
+    changed=0
+    save() { # $1 = new content, $2 = name in config/
+      cmp -s "$1" "$repo/$2" && return 0
+      cp "$1" "$repo/$2"
+      echo "backed up: $2"
+      changed=$((changed + 1))
+    }
+    for f in "${own[@]}"; do
+      if [ -f "$live/$f" ]; then save "$live/$f" "$f"; else echo "skipped (not found): $f"; fi
+    done
+    for f in "${blocks[@]}"; do
+      if [ -f "$live/$f" ] && grep -qxF -- "$begin" "$live/$f"; then
+        check_markers "$live/$f"
+        extract "$live/$f" >"$work/block"
+        save "$work/block" "$f.block"
+      else
+        echo "skipped (no marked block): $f"
+      fi
+    done
+    echo "$changed item(s) updated in $repo"
+    ;;
+  setup)
+    plan # checks everything before anything is changed
+    saved=""
+    changed=0
+    for f in "${own[@]}" "${blocks[@]}" hyprland.lua; do
+      cmp -s "$work/new/$f" "$live/$f" && continue
+      if [ -e "$live/$f" ]; then
+        if [ -z "$saved" ]; then
+          mkdir -p "$backups"
+          saved=$(mktemp -d "$backups/$(date +%Y%m%d-%H%M%S)-XXXX")
+        fi
+        cp "$live/$f" "$saved/$f"
+      fi
+      cp "$work/new/$f" "$live/$f"
+      echo "set up: $f"
+      changed=$((changed + 1))
+    done
+    echo "$changed file(s) changed"
+    [ -z "$saved" ] || echo "Previous versions: $saved"
+    if [ "$changed" != 0 ] && command -v hyprctl >/dev/null && hyprctl reload >/dev/null 2>&1; then
+      errors=$(hyprctl configerrors)
+      [ -z "$errors" ] || die "Hyprland reports config errors:
+$errors"
+      echo "Hyprland reloaded with no config errors."
+    fi
+    ;;
+  diff)
+    plan
+    different=0
+    for f in "${own[@]}" "${blocks[@]}" hyprland.lua; do
+      diff -uN --label "live/$f" --label "after-setup/$f" "$live/$f" "$work/new/$f" || different=1
+    done
+    [ "$different" = 1 ] || echo "No differences."
+    ;;
+  *)
+    die "usage: bash backup-or-setup-customizations.sh backup|setup|diff"
+    ;;
+esac

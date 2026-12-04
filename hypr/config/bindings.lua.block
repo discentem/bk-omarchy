@@ -1,0 +1,15 @@
+-- Mac-style zoom: Super with +/- zooms in the app instead of resizing the window.
+-- Replaces the default window resize on Super+=, Super+Shift+= and Super+-.
+-- Sends Ctrl +/- to the focused app (same down/up split as Omarchy's clipboard keys).
+local function send_zoom(key)
+  return function()
+    hl.dispatch(hl.dsp.send_key_state({ mods = "CTRL", key = key, state = "down" }))
+    hl.timer(function()
+      hl.dispatch(hl.dsp.send_key_state({ mods = "CTRL", key = key, state = "up" }))
+    end, { timeout = 50, type = "oneshot" })
+  end
+end
+
+o.rebind("SUPER + code:21", "Zoom in", send_zoom("equal"))
+o.rebind("SUPER + SHIFT + code:21", "Zoom in", send_zoom("equal"))
+o.rebind("SUPER + code:20", "Zoom out", send_zoom("minus"))
