@@ -1,0 +1,27 @@
+# USB-C monitor support for the 13" M4 MacBook Air (J713) on Omarchy Mac.
+# A package must own a device tree overlay, or omarchy update's boot check
+# rejects it. Remove it once the kernel's device tree has apple,dp-alt-mode.
+pkgname=m4-dp-alt-mode
+pkgver=1.0.0 # x-release-please-version
+pkgrel=1
+pkgdesc="USB-C DisplayPort alt mode device tree overlay for the M4 MacBook Air (J713)"
+arch=(any)
+url="https://github.com/discentem/bk-omarchy"
+license=(unknown)
+depends=(omarchy-mac-boot)
+makedepends=(dtc)
+# The name an earlier hand-built copy used
+conflicts=(m4-dp-alt-mode-local)
+replaces=(m4-dp-alt-mode-local)
+source=(dp-alt-mode.dtso)
+sha256sums=(fc7ff471ea3ad622794198774a52fcc0e953c94f4bd84fe25e2110ee81c58cea)
+
+build() {
+  dtc -@ -I dts -O dtb -o dp-alt-mode.dtbo dp-alt-mode.dtso
+}
+
+package() {
+  # The folder name limits the overlay to this board's device tree
+  install -Dm644 dp-alt-mode.dtbo \
+    "$pkgdir/usr/lib/omarchy-mac-boot/dtb-overlays/t8132-j713/dp-alt-mode.dtbo"
+}
