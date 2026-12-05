@@ -10,6 +10,7 @@ lib=$HOME/.local/lib/omarchy-titlebars
 plugin=$HOME/.config/omarchy/plugins/bk.snap-preview
 config=$HOME/.config/hypr/hyprland.lua
 snap=$HOME/.config/hypr/snap.lua
+maximize=$HOME/.config/hypr/maximize.sh
 backups=${XDG_STATE_HOME:-$HOME/.local/state}/bk-omarchy/drag-snap/backups
 
 die() { echo "install.sh: $*" >&2; exit 1; }
@@ -21,6 +22,7 @@ for cmd in git cmake pacman omarchy omarchy-shell; do
   command -v "$cmd" >/dev/null || die "$cmd is not installed"
 done
 [[ -f $config ]] || die "$config not found"
+[[ -f $here/../hypr/config/maximize.sh ]] || die "hypr/config/maximize.sh is missing; run this from a full clone"
 has_require || grep -qx 'require("default.hypr.toggles")' "$config" ||
   die "add require(\"hypr.snap\") to $config before default.hypr.toggles, then rerun"
 built_for=$(pacman -Q hyprland | tr ' ' '-')
@@ -61,6 +63,12 @@ if [[ -f $snap ]] && ! cmp -s "$here/snap.lua" "$snap"; then
   echo "Replacing your changed snap.lua; the old one is in the backup."
 fi
 cp "$here/snap.lua" "$snap"
+# snap.lua runs this from the maximize button on tiled windows. One that is
+# already there is left alone.
+if [[ ! -f $maximize ]]; then
+  cp "$here/../hypr/config/maximize.sh" "$maximize"
+  touch "$backup/added-maximize"
+fi
 if ! has_require; then
   sed -i 's|^require("default.hypr.toggles")$|require("hypr.snap")\n&|' "$config"
 fi

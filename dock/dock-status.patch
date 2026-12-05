@@ -1,6 +1,5 @@
-diff -ru a/DockModel.js b/DockModel.js
---- a/DockModel.js	2026-12-03 22:54:02.208577846 -0500
-+++ b/DockModel.js	2026-12-03 22:54:02.209019569 -0500
+--- a/DockModel.js	2026-12-05 14:16:25.964126467 -0500
++++ b/DockModel.js	2026-12-05 14:16:25.967714991 -0500
 @@ -281,6 +281,27 @@
    return picked < 0 ? -1 : candidates[picked]
  }
@@ -38,9 +37,8 @@ diff -ru a/DockModel.js b/DockModel.js
      pickWindow: pickWindow,
      pickClickWindow: pickClickWindow
    }
-diff -ru a/Dock.qml b/Dock.qml
---- a/Dock.qml	2026-12-03 22:54:02.207824319 -0500
-+++ b/Dock.qml	2026-12-03 22:54:02.208269959 -0500
+--- a/Dock.qml	2026-12-05 14:16:25.965356865 -0500
++++ b/Dock.qml	2026-12-05 15:13:16.056361325 -0500
 @@ -3,6 +3,7 @@
  import Quickshell.Hyprland
  import Quickshell.Io
@@ -108,13 +106,34 @@ diff -ru a/Dock.qml b/Dock.qml
    readonly property var itemsByKey: {
      var byKey = {}
      for (var i = 0; i < root.items.length; i++) byKey[root.items[i].key] = root.items[i]
-diff -ru a/DockWindow.qml b/DockWindow.qml
---- a/DockWindow.qml	2026-12-03 22:54:02.209325329 -0500
-+++ b/DockWindow.qml	2026-12-03 22:54:02.209777286 -0500
-@@ -83,6 +83,11 @@
-   // straight to the edge of the dock.
-   readonly property int iconInset: Style.spacing.md
+@@ -226,8 +266,9 @@
+     if (!item) return
+     var monitor = Hyprland.focusedMonitor
+     var workspaceId = monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1
+-    var mode = root.appLibrary ? root.appLibrary.dockClickMode(item.key) : ""
+-    var index = DockModel.pickClickWindow(mode, item.windows.map(function(window) {
++    // A running app always comes forward, whatever its X-Omarchy-Dock-Click
++    // says. Middle click, or the right-click menu, still opens a new window.
++    var index = DockModel.pickWindow(item.windows.map(function(window) {
+       return { workspaceId: window.workspaceId, minimized: window.minimized, activated: window.toplevel.activated }
+     }), workspaceId)
+     if (index < 0) {
+@@ -285,6 +326,9 @@
+     }
+     Hyprland.dispatch("hl.dsp.focus({ " + target + " })")
+     Hyprland.dispatch("hl.dsp.window.alter_zorder({ mode = \"top\", " + target + " })")
++    // A tiled window cannot be raised over floating ones; this floats one that
++    // is covered. Defined in ~/.config/hypr/raise-on-activate.lua.
++    Quickshell.execDetached(["hyprctl", "eval", "bk_surface('" + address + "')"])
+   }
+ 
+   function quit(item) {
+--- a/DockWindow.qml	2026-12-05 14:16:25.966470716 -0500
++++ b/DockWindow.qml	2026-12-05 14:16:47.456406839 -0500
+@@ -85,6 +85,11 @@
    readonly property int slotSize: iconSize + iconInset * 2
+   readonly property int leftInset: position === "left" ? gap : 0
+   readonly property int topInset: position === "top" ? gap : 0
 +  // Status dots, in the colors of macOS's window buttons.
 +  readonly property color openColor: "#30d158"
 +  readonly property color minimizedColor: "#ffd60a"
@@ -123,7 +142,7 @@ diff -ru a/DockWindow.qml b/DockWindow.qml
    // An app that is starting pulses down to this.
    readonly property real pulseOpacity: 0.7
    // Room inward of the dock for its menus: the tallest, the apps button's,
-@@ -540,7 +545,8 @@
+@@ -542,7 +547,8 @@
      Grid {
        id: slots
        anchors.centerIn: parent
@@ -133,7 +152,7 @@ diff -ru a/DockWindow.qml b/DockWindow.qml
  
        AppsSlot {}
  
-@@ -550,6 +556,26 @@
+@@ -552,6 +558,27 @@
  
          delegate: AppSlot {}
        }
@@ -141,11 +160,12 @@ diff -ru a/DockWindow.qml b/DockWindow.qml
 +      // As on macOS, minimized windows wait past a divider at the end.
 +      Item {
 +        visible: window.minimizedCount > 0
-+        width: window.vertical ? window.slotSize : window.iconInset * 2 + 1
-+        height: window.vertical ? window.iconInset * 2 + 1 : window.slotSize
++        width: window.vertical ? window.slotSize + window.gap : window.iconInset * 2 + 1
++        height: window.vertical ? window.iconInset * 2 + 1 : window.slotSize + window.gap
 +
 +        Rectangle {
-+          anchors.centerIn: parent
++          x: window.vertical ? window.leftInset + Math.round((window.slotSize - width) / 2) : Math.round((parent.width - width) / 2)
++          y: window.vertical ? Math.round((parent.height - height) / 2) : window.topInset + Math.round((window.slotSize - height) / 2)
 +          width: window.vertical ? window.iconSize : 1
 +          height: window.vertical ? 1 : window.iconSize
 +          color: Util.alpha(Commons.Color.bar.text, 0.35)
@@ -160,7 +180,7 @@ diff -ru a/DockWindow.qml b/DockWindow.qml
      }
    }
  
-@@ -797,6 +823,14 @@
+@@ -799,6 +826,14 @@
        Behavior on scale { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
      }
  
@@ -175,7 +195,7 @@ diff -ru a/DockWindow.qml b/DockWindow.qml
      // With animations off it holds still rather than spinning through
      // zero-length steps.
      SequentialAnimation {
-@@ -809,6 +843,47 @@
+@@ -811,6 +846,47 @@
      }
    }
  
@@ -189,8 +209,8 @@ diff -ru a/DockWindow.qml b/DockWindow.qml
 +    height: window.dotSize
 +    radius: width / 2
 +    color: status === "minimized" ? window.minimizedColor : window.openColor
-+    x: window.position === "left" ? edge : window.position === "right" ? window.slotSize - edge - width : Math.round((window.slotSize - width) / 2)
-+    y: window.position === "top" ? edge : window.position === "bottom" ? window.slotSize - edge - height : Math.round((window.slotSize - height) / 2)
++    x: window.leftInset + (window.position === "left" ? edge : window.position === "right" ? window.slotSize - edge - width : Math.round((window.slotSize - width) / 2))
++    y: window.topInset + (window.position === "top" ? edge : window.position === "bottom" ? window.slotSize - edge - height : Math.round((window.slotSize - height) / 2))
 +  }
 +
 +  // One minimized window: its app's icon, and a click brings it back.
@@ -206,8 +226,8 @@ diff -ru a/DockWindow.qml b/DockWindow.qml
 +    }
 +
 +    AppIcon {
-+      x: window.iconInset
-+      y: window.iconInset
++      x: window.leftInset + window.iconInset
++      y: window.topInset + window.iconInset
 +      width: window.iconSize
 +      height: window.iconSize
 +      source: window.dock ? window.dock.iconFor(minimizedSlot.modelData.item) : ""

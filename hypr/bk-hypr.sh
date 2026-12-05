@@ -6,8 +6,10 @@
 #   bash bk-hypr.sh diff     show how the two differ (changes nothing)
 #
 # What counts as a customization:
-#   - my own files: snap.lua, dock-maximize.lua, raise-on-activate.lua and
-#     maximize.sh
+#   - my own files: snap.lua, dock-maximize.lua, raise-on-activate.lua,
+#     maximize.sh and open-link.sh
+#   - in the Browser entry (omarchy-browser.desktop), only the Exec line, which
+#     setup points at open-link.sh
 #   - in bindings.lua, input.lua and looknfeel.lua, only the lines between
 #     "-- >>> bk-omarchy" and "-- <<< bk-omarchy"
 #   - in hyprland.lua, only the require lines for my three .lua files
@@ -15,12 +17,15 @@
 # changes under ~/.local/state/bk-omarchy/hypr/backups/ first.
 set -euo pipefail
 
-own=(snap.lua dock-maximize.lua raise-on-activate.lua maximize.sh)
+own=(snap.lua dock-maximize.lua raise-on-activate.lua maximize.sh open-link.sh)
 blocks=(bindings.lua input.lua looknfeel.lua)
 begin='-- >>> bk-omarchy'
 end='-- <<< bk-omarchy'
 repo="$(cd "$(dirname "$0")" && pwd)/config"
 live="${XDG_CONFIG_HOME:-$HOME/.config}/hypr"
+entry=omarchy-browser.desktop
+user_entry="${XDG_DATA_HOME:-$HOME/.local/share}/applications/$entry"
+stock_entry="${OMARCHY_PATH:-/usr/share/omarchy}/applications/$entry"
 backups="${XDG_STATE_HOME:-$HOME/.local/state}/bk-omarchy/hypr/backups"
 
 die() { echo "bk-hypr.sh: $*" >&2; exit 1; }
@@ -79,6 +84,16 @@ plan() {
     has_require "$f" "$main" ||
       printf 'require("hypr.%s")\n' "$f" >>"$work/new/hyprland.lua"
   done
+  # The user's own Browser entry wins over the packaged one, so start from it
+  local source=$user_entry
+  [ -f "$source" ] || source=$stock_entry
+  if [ -f "$source" ]; then
+    sed "s|^Exec=omarchy-launch-browser %U\$|Exec=$live/open-link.sh %U|" "$source" >"$work/new/$entry"
+    grep -qxF "Exec=$live/open-link.sh %U" "$work/new/$entry" ||
+      echo "note: unexpected Exec line in $source; links will not use open-link.sh" >&2
+  else
+    echo "note: $entry not found; links will not use open-link.sh" >&2
+  fi
 }
 
 case ${1:-} in
@@ -122,6 +137,23 @@ case ${1:-} in
       echo "set up: $f"
       changed=$((changed + 1))
     done
+    chmod +x "$live/open-link.sh"
+    # Written only when it differs from what already applies
+    current=$user_entry
+    [ -f "$current" ] || current=$stock_entry
+    if [ -f "$work/new/$entry" ] && ! cmp -s "$work/new/$entry" "$current"; then
+      if [ -f "$user_entry" ]; then
+        if [ -z "$saved" ]; then
+          mkdir -p "$backups"
+          saved=$(mktemp -d "$backups/$(date +%Y%m%d-%H%M%S)-XXXX")
+        fi
+        cp "$user_entry" "$saved/$entry"
+      fi
+      mkdir -p "$(dirname "$user_entry")"
+      cp "$work/new/$entry" "$user_entry"
+      echo "set up: $entry"
+      changed=$((changed + 1))
+    fi
     echo "$changed file(s) changed"
     [ -z "$saved" ] || echo "Previous versions: $saved"
     if [ "$changed" != 0 ] && command -v hyprctl >/dev/null && hyprctl reload >/dev/null 2>&1; then
@@ -137,6 +169,11 @@ $errors"
     for f in "${own[@]}" "${blocks[@]}" hyprland.lua; do
       diff -uN --label "live/$f" --label "after-setup/$f" "$live/$f" "$work/new/$f" || different=1
     done
+    if [ -f "$work/new/$entry" ]; then
+      current=$user_entry
+      [ -f "$current" ] || current=$stock_entry
+      diff -u --label "live/$entry" --label "after-setup/$entry" "$current" "$work/new/$entry" || different=1
+    fi
     [ "$different" = 1 ] || echo "No differences."
     ;;
   *)

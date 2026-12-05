@@ -8,6 +8,8 @@ buttons on tiled windows.
 - An outline previews where the window will land.
 - Drag a snapped window away to get its old size back.
 - A maximize button, and title bars on tiled windows as well as floating ones.
+  On a tiled window the button runs `~/.config/hypr/maximize.sh`, which
+  `install.sh` adds if it is missing.
 
 It is a patch to [omarchy-hyprland-titlebars](https://github.com/omacom/omarchy-hyprland-titlebars)
 v0.7.2 plus a small Omarchy shell plugin that draws the outline.

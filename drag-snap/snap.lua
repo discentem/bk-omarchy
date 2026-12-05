@@ -26,6 +26,10 @@ if built_for and readable("/var/lib/pacman/local/" .. built_for .. "/desc") and 
       if hl.get_config("plugin.hyprbars.tiled_bars") ~= nil then
         hl.config({ plugin = { hyprbars = { tiled_bars = true } } })
       end
+      -- What the maximize button does on a tiled window.
+      if hl.get_config("plugin.hyprbars.tiled_maximize") ~= nil then
+        hl.config({ plugin = { hyprbars = { tiled_maximize = "bash ~/.config/hypr/maximize.sh %WINDOW%" } } })
+      end
     end
     return result
   end

@@ -14,5 +14,21 @@ o.rebind("SUPER + code:21", "Zoom in", send_zoom("equal"))
 o.rebind("SUPER + SHIFT + code:21", "Zoom in", send_zoom("equal"))
 o.rebind("SUPER + code:20", "Zoom out", send_zoom("minus"))
 
+-- Super+T opens a new tab, like Cmd+T on a Mac. Terminals and the Herdr app take
+-- Ctrl+Shift+T for that. It replaces float/tile, which has no shortcut on purpose.
+o.rebind("SUPER + T", "New tab", function()
+  local window = hl.get_active_window()
+  if not window then return end
+  local shift = window.class == "herdr-app"
+  for _, tag in ipairs(window.tags or {}) do
+    if tag:gsub("%*$", "") == "terminal" then shift = true end
+  end
+  local mods = shift and "CTRL SHIFT" or "CTRL"
+  hl.dispatch(hl.dsp.send_key_state({ mods = mods, key = "T", state = "down" }))
+  hl.timer(function()
+    hl.dispatch(hl.dsp.send_key_state({ mods = mods, key = "T", state = "up" }))
+  end, { timeout = 50, type = "oneshot" })
+end)
+
 -- Maximize that keeps the neighbor's edge visible on scrolling workspaces.
 o.rebind("SUPER + ALT + F", "Full width", "bash ~/.config/hypr/maximize.sh")

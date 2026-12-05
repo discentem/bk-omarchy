@@ -7,6 +7,7 @@ lib=$HOME/.local/lib/omarchy-titlebars
 plugin=$HOME/.config/omarchy/plugins/bk.snap-preview
 config=$HOME/.config/hypr/hyprland.lua
 snap=$HOME/.config/hypr/snap.lua
+maximize=$HOME/.config/hypr/maximize.sh
 backups=${XDG_STATE_HOME:-$HOME/.local/state}/bk-omarchy/drag-snap/backups
 
 die() { echo "restore.sh: $*" >&2; exit 1; }
@@ -36,6 +37,8 @@ if [[ -f $backup/snap.lua ]]; then
 else
   rm -f "$snap"
 fi
+
+if [[ -f $backup/added-maximize ]]; then rm -f "$maximize"; fi
 
 # The current build is moved aside, not deleted.
 if [[ -d $lib ]]; then
