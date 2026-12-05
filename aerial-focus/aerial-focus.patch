@@ -1,0 +1,122 @@
+diff --git a/shell/Overlay.qml b/shell/Overlay.qml
+index 7f48a72..56e9e46 100644
+--- a/shell/Overlay.qml
++++ b/shell/Overlay.qml
+@@ -208,7 +208,15 @@ Scope {
+     function onArming() { root.sync() }
+   }
+ 
+-  onOpenedChanged: if (!root.opened) root.forget()
++  onOpenedChanged: {
++    if (root.opened) return
++    take.stop()
++    land.stop()
++    root.handing = false
++    root.landed = ({})
++    root.forget()
++    if (root.pendingFocus !== "") handOver.restart()
++  }
+ 
+   // A window that has just been sent elsewhere or closed should leave the
+   // spread, but only once the compositor has confirmed it.
+@@ -292,10 +300,57 @@ Scope {
+ 
+   function dismiss() { if (root.service) root.service.hide() }
+ 
+-  function focusWindow(address) {
+-    if (!address) return
++  // Local change: picking a window lets go of the keyboard, focuses it while
++  // the overview still covers the desktop, reads where the windows ended up
++  // (a scrolling workspace moves them), and only then closes onto that view.
++  property string pendingFocus: ""
++  property bool handing: false
++  property var landed: ({})
++
++  function dispatchFocus(address) {
+     Hyprland.dispatch('hl.dsp.focus({ window = "address:0x' + address + '" })')
+-    root.dismiss()
++    // Local change: focusing alone can leave a floating window underneath.
++    Hyprland.dispatch('hl.dsp.window.alter_zorder({ mode = "top", window = "address:0x' + address + '" })')
++  }
++
++  // Give the keyboard release a moment to reach the compositor.
++  Timer {
++    id: take
++    interval: 40
++    onTriggered: {
++      root.dispatchFocus(root.pendingFocus)
++      if (root.service) root.service.refreshModels()
++      land.restart()
++    }
++  }
++
++  Timer {
++    id: land
++    interval: 80
++    onTriggered: {
++      const at = ({})
++      for (const win of root.liveShot) at[win.key] = win
++      root.landed = at
++      root.dismiss()
++    }
++  }
++
++  // Once more after it has gone, in case closing moved the focus.
++  Timer {
++    id: handOver
++    interval: 50
++    onTriggered: {
++      const address = root.pendingFocus
++      root.pendingFocus = ""
++      if (address) root.dispatchFocus(address)
++    }
++  }
++
++  function focusWindow(address) {
++    if (!address || root.handing) return
++    root.pendingFocus = address
++    root.handing = true
++    take.restart()
+   }
+ 
+   function goToWorkspace(id) {
+diff --git a/shell/Surface.qml b/shell/Surface.qml
+index 83c9c07..88d2c10 100644
+--- a/shell/Surface.qml
++++ b/shell/Surface.qml
+@@ -31,11 +31,11 @@ PanelWindow {
+   // claiming it exclusively is a fight nobody wins. And only once the overview
+   // is actually open — a swipe still in progress must not take keys from the
+   // window underneath.
+-  WlrLayershell.keyboardFocus: surface.leading && overlay.active
++  WlrLayershell.keyboardFocus: surface.leading && overlay.active && !overlay.handing
+                                ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+ 
+   // A swipe in progress should not swallow clicks meant for the desktop.
+-  mask: overlay.active ? null : emptyRegion
++  mask: overlay.active && !overlay.handing ? null : emptyRegion
+   Region { id: emptyRegion }
+ 
+   readonly property string monitorName: surface.screenInfo ? surface.screenInfo.name : ""
+@@ -427,14 +427,17 @@ PanelWindow {
+         // is a directory walk.
+         readonly property string icon: overlay.iconFor(card.modelData.appId)
+ 
++        // Local change: where it returns to, if picking a window moved it.
++        readonly property var home: overlay.landed[card.modelData.key] || card.modelData
++
+         // The whole animation: where it is, blended with where it goes — plus
+         // however far it has been dragged since it was picked up.
+-        x: (card.slot ? card.modelData.x + (card.slot.x - card.modelData.x) * overlay.t : card.modelData.x)
++        x: (card.slot ? card.home.x + (card.slot.x - card.home.x) * overlay.t : card.home.x)
+            + (card.dragging ? dragger.activeTranslation.x : 0)
+-        y: (card.slot ? card.modelData.y + (card.slot.y - card.modelData.y) * overlay.t : card.modelData.y)
++        y: (card.slot ? card.home.y + (card.slot.y - card.home.y) * overlay.t : card.home.y)
+            + (card.dragging ? dragger.activeTranslation.y : 0)
+-        width: card.slot ? card.modelData.w + (card.slot.w - card.modelData.w) * overlay.t : card.modelData.w
+-        height: card.slot ? card.modelData.h + (card.slot.h - card.modelData.h) * overlay.t : card.modelData.h
++        width: card.slot ? card.home.w + (card.slot.w - card.home.w) * overlay.t : card.home.w
++        height: card.slot ? card.home.h + (card.slot.h - card.home.h) * overlay.t : card.home.h
+ 
+         Behavior on x { enabled: overlay.active && !card.dragging; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+         Behavior on y { enabled: overlay.active && !card.dragging; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
