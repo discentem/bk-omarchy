@@ -12,6 +12,7 @@ set -euo pipefail
 repo=(
   1password
   1password-cli
+  flea          # file manager; to make it the default: flea --default
   ghostty       # terminal; to make it the default: omarchy default terminal ghostty
   jujutsu
   pods          # AirPods battery and listening modes

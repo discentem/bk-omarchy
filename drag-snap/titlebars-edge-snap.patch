@@ -1,5 +1,5 @@
 diff --git a/barDeco.cpp b/barDeco.cpp
-index 27ecb4f..222165e 100644
+index 27ecb4f..eb785d8 100644
 --- a/barDeco.cpp
 +++ b/barDeco.cpp
 @@ -20,6 +20,7 @@
@@ -69,7 +69,7 @@ index 27ecb4f..222165e 100644
      auto box = window->layoutTarget()->position();
      const auto reserved = window->getFullWindowReservedArea();
      box.x = cursor.x - box.w * anchor;
-@@ -410,12 +425,139 @@ void COmarchyFloatingHyprBar::handleMovement() {
+@@ -410,12 +425,146 @@ void COmarchyFloatingHyprBar::handleMovement() {
      g_layoutManager->setTargetGeom(box, window->layoutTarget());
      window->layoutTarget()->warpPositionSize();
    }
@@ -177,6 +177,13 @@ index 27ecb4f..222165e 100644
 +  if (!validMapped(window))
 +    return;
 +
++  // A configured command takes over for tiled windows, maximized or not.
++  const auto tiledCommand = g_pOmarchyFloatingGlobalState->config.tiledMaximize->value();
++  if (!window->isFloating() && !tiledCommand.empty()) {
++    Config::Supplementary::executor()->spawn(windowCommand(tiledCommand, window));
++    return;
++  }
++
 +  // Maximized some other way: bring it out.
 +  if (Fullscreen::controller()->isFullscreen(window, Fullscreen::FSMODE_MAXIMIZED)) {
 +    Fullscreen::controller()->setFullscreenMode(window, Fullscreen::FSMODE_NONE);
@@ -209,7 +216,7 @@ index 27ecb4f..222165e 100644
  void COmarchyFloatingHyprBar::keepTitlebarReachable() {
    // A window dropped with its titlebar under a top bar or off the screen
    // can't be dragged back, so keep the reserved top (border and titlebar)
-@@ -453,7 +595,10 @@ bool COmarchyFloatingHyprBar::doButtonPress(Config::INTEGER barPadding, Config::
+@@ -453,7 +602,10 @@ bool COmarchyFloatingHyprBar::doButtonPress(Config::INTEGER barPadding, Config::
  
      if (VECINRECT(COORDS, currentPos.x, currentPos.y, currentPos.x + b.size + barButtonPadding, currentPos.y + b.size)) {
        // hit on close
@@ -221,7 +228,7 @@ index 27ecb4f..222165e 100644
        return true;
      }
  
-@@ -1029,7 +1174,8 @@ void COmarchyFloatingHyprBar::updateRules() {
+@@ -1029,7 +1181,8 @@ void COmarchyFloatingHyprBar::updateRules() {
    }
    const auto workspaceTag = g_pOmarchyFloatingGlobalState->config.workspaceTag->value();
    if (!workspaceTag.empty())
@@ -266,24 +273,25 @@ index e8046b5..0915968 100644
    unsigned int m_iButtonHoverState = 0;
  
 diff --git a/globals.hpp b/globals.hpp
-index b28987f..075bdbe 100644
+index b28987f..3efc479 100644
 --- a/globals.hpp
 +++ b/globals.hpp
-@@ -47,7 +47,8 @@ struct SOmarchyFloatingGlobalState {
+@@ -47,7 +47,9 @@ struct SOmarchyFloatingGlobalState {
      SP<Config::Values::CIntValue> barButtonPadding;
      SP<Config::Values::CIntValue> buttonRounding;
      SP<Config::Values::CIntValue> buttonBorderSize;
 -    SP<Config::Values::CBoolValue> barBlur, barTitleEnabled, barAppIcon, barPartOfWindow, barPrecedenceOverBorder, enabled, iconOnHover;
 +    SP<Config::Values::CBoolValue> barBlur, barTitleEnabled, barAppIcon, barPartOfWindow, barPrecedenceOverBorder, enabled, iconOnHover, edgeSnap;
 +    SP<Config::Values::CBoolValue>   tiledBars;
++    SP<Config::Values::CStringValue> tiledMaximize;
      SP<Config::Values::CStringValue> barTextFont, barTextAlign, barButtonsAlignment, onDoubleClick, workspaceTag;
    } config;
  };
 diff --git a/main.cpp b/main.cpp
-index 2678274..48f17ef 100644
+index 2678274..901881c 100644
 --- a/main.cpp
 +++ b/main.cpp
-@@ -218,6 +218,14 @@ static PLUGIN_DESCRIPTION_INFO initializeOmarchyFloating(HANDLE handle) {
+@@ -218,6 +218,18 @@ static PLUGIN_DESCRIPTION_INFO initializeOmarchyFloating(HANDLE handle) {
    g_pOmarchyFloatingGlobalState->config.workspaceTag =
        makeShared<Config::Values::CStringValue>("plugin:hyprbars:workspace_tag", "Restrict bars to windows with this tag", "");
  
@@ -295,11 +303,15 @@ index 2678274..48f17ef 100644
 +  g_pOmarchyFloatingGlobalState->config.tiledBars =
 +      makeShared<Config::Values::CBoolValue>("plugin:hyprbars:tiled_bars", "Draw bars on tiled windows too, not only floating ones", false);
 +  HyprlandAPI::addConfigValueV2(OMARCHY_FLOATING_PHANDLE, g_pOmarchyFloatingGlobalState->config.tiledBars);
++
++  g_pOmarchyFloatingGlobalState->config.tiledMaximize = makeShared<Config::Values::CStringValue>(
++      "plugin:hyprbars:tiled_maximize", "Command the maximize button and a double click run on a tiled window; empty maximizes it", "");
++  HyprlandAPI::addConfigValueV2(OMARCHY_FLOATING_PHANDLE, g_pOmarchyFloatingGlobalState->config.tiledMaximize);
    HyprlandAPI::addConfigValueV2(OMARCHY_FLOATING_PHANDLE, g_pOmarchyFloatingGlobalState->config.barColor);
    HyprlandAPI::addConfigValueV2(OMARCHY_FLOATING_PHANDLE, g_pOmarchyFloatingGlobalState->config.textColor);
    HyprlandAPI::addConfigValueV2(OMARCHY_FLOATING_PHANDLE, g_pOmarchyFloatingGlobalState->config.inactiveBarColor);
 diff --git a/tools/verify.py b/tools/verify.py
-index a344a8d..4c05d7b 100644
+index a344a8d..06ed4e2 100644
 --- a/tools/verify.py
 +++ b/tools/verify.py
 @@ -7,6 +7,7 @@ import argparse
@@ -387,7 +399,7 @@ index a344a8d..4c05d7b 100644
      window = client()
      x, y = window['at'][0] + 120, window['at'][1] - 15
      pointer([f'move {x} {y}', 'wait 450', 'down', 'up', 'wait 100', 'down', 'up'])
-@@ -437,6 +508,35 @@ end
+@@ -437,6 +508,42 @@ end
      assert client()['at'][1] < 30, client()
      capture('workspace-untagged-no-titlebar')
      print('PASS: workspace-scoped titlebars release space immediately when tiled or untagged', flush=True)
@@ -420,6 +432,13 @@ index a344a8d..4c05d7b 100644
 +    restored = press_maximize()
 +    assert not restored['fullscreen'] and not restored['floating'] and restored['size'] == tiled['size'], restored
 +    print('PASS: tiled_bars gives a tiled window a bar whose maximize button toggles', flush=True)
++
++    # tiled_maximize replaces that action with a command given the window.
++    marker = scratch / 'tiled-maximize'
++    ctl('eval', f'hl.config({{ plugin = {{ hyprbars = {{ tiled_maximize = "echo %WINDOW% > {marker}" }} }} }})')
++    pressed = press_maximize()
++    assert not pressed['fullscreen'] and marker.read_text().strip().endswith(second_address.removeprefix('0x')), (pressed, marker.read_text())
++    print('PASS: tiled_maximize runs its command in place of maximizing', flush=True)
    finally:
      if secondary and secondary.poll() is None:
        secondary.terminate()
