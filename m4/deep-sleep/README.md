@@ -8,10 +8,10 @@ the driver at each boot with its storage read-only. See
 **Experimental. Use at your own risk.** The driver talks to the Secure Enclave,
 which macOS also uses. Back up your macOS data first.
 
-Tested: one short deep sleep (about 17 seconds) and key-press wake on a J713,
-linux-aurora 7.3.0.aurora7, after loading the driver by hand with the same
-options. Not tested: loading at boot, lid close, long sleeps, battery drain,
-an external monitor.
+Tested on a J713, linux-aurora 7.3.0.aurora7, after loading the driver by hand
+with the same options: a short deep sleep with key-press wake, and a lid close
+that slept for about 42 minutes. Not tested: this package loading the driver at
+boot, battery drain, an external monitor.
 
 ## How it is built
 
@@ -40,4 +40,6 @@ Reboot, then check that the log says `writes disabled` and suspend:
 
     sudo pacman -R m4-deep-sleep
 
-Then reboot. Remove it before setting up Touch ID.
+Then reboot.
+
+With [Touch ID](../touch-id/) on, this service skips itself.

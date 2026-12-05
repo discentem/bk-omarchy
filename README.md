@@ -5,6 +5,7 @@ My Omarchy customizations.
 - [drag-snap](drag-snap/): drag a window to a screen edge to split or fill, with a preview, and title bar buttons (including maximize) on tiled windows too.
 - [dock](dock/): status dots and a section for minimized windows in the Omarchy dock.
 - [m4](m4/): a package that enables a USB-C monitor on the 13" M4 MacBook Air. Changes how the Mac boots; read its README first.
+- [m4/touch-id](m4/touch-id/): how I got Touch ID and deep sleep working on the 13" M4 MacBook Air. Writes to the Secure Enclave; read it first.
 - [m4/deep-sleep](m4/deep-sleep/): a package that makes suspend work on the 13" M4 MacBook Air. Experimental; read its README first.
 - [hypr](hypr/bk-hypr.sh): back up or set up my Hyprland customizations (`backup`, `setup`, `diff`), including keeping maximized windows clear of the dock. Snapping and the title bar buttons also need drag-snap.
 - [pkgs](pkgs/bk-pkgs.sh): install the apps I added on top of Omarchy (`check` only lists them).

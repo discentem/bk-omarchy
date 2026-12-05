@@ -1,0 +1,6 @@
+# makepkg output; the built files are not committed
+/src/
+/pkg/
+/omarchy-mac-pkgs/
+*.pkg.tar.*
+*.log
