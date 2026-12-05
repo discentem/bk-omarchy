@@ -10,6 +10,7 @@
 #     maximize.sh and open-link.sh
 #   - in the Browser entry (omarchy-browser.desktop), only the Exec line, which
 #     setup points at open-link.sh
+#   - in ~/.bashrc, only the line that points BROWSER at open-link.sh
 #   - in bindings.lua, input.lua and looknfeel.lua, only the lines between
 #     "-- >>> bk-omarchy" and "-- <<< bk-omarchy"
 #   - in hyprland.lua, only the require lines for my three .lua files
@@ -26,6 +27,7 @@ live="${XDG_CONFIG_HOME:-$HOME/.config}/hypr"
 entry=omarchy-browser.desktop
 user_entry="${XDG_DATA_HOME:-$HOME/.local/share}/applications/$entry"
 stock_entry="${OMARCHY_PATH:-/usr/share/omarchy}/applications/$entry"
+rc="$HOME/.bashrc"
 backups="${XDG_STATE_HOME:-$HOME/.local/state}/bk-omarchy/hypr/backups"
 
 die() { echo "bk-hypr.sh: $*" >&2; exit 1; }
@@ -94,6 +96,15 @@ plan() {
   else
     echo "note: $entry not found; links will not use open-link.sh" >&2
   fi
+  # Omarchy's shell defaults set BROWSER, which terminal programs open links
+  # with, bypassing the Browser entry
+  if [ -f "$rc" ]; then cp "$rc" "$work/new/bashrc"; else : >"$work/new/bashrc"; fi
+  grep -qE '^[^#]*export BROWSER=.*open-link\.sh' "$work/new/bashrc" || cat >>"$work/new/bashrc" <<'RC'
+
+# Programs in the terminal open links with $BROWSER. Send them through the same
+# handler as other apps, so the browser comes to the front.
+[ -x "$HOME/.config/hypr/open-link.sh" ] && export BROWSER="$HOME/.config/hypr/open-link.sh"
+RC
 }
 
 case ${1:-} in
@@ -154,6 +165,18 @@ case ${1:-} in
       echo "set up: $entry"
       changed=$((changed + 1))
     fi
+    if ! cmp -s "$work/new/bashrc" "$rc"; then
+      if [ -f "$rc" ]; then
+        if [ -z "$saved" ]; then
+          mkdir -p "$backups"
+          saved=$(mktemp -d "$backups/$(date +%Y%m%d-%H%M%S)-XXXX")
+        fi
+        cp "$rc" "$saved/bashrc"
+      fi
+      cp "$work/new/bashrc" "$rc"
+      echo "set up: .bashrc (open a new terminal to pick it up)"
+      changed=$((changed + 1))
+    fi
     echo "$changed file(s) changed"
     [ -z "$saved" ] || echo "Previous versions: $saved"
     if [ "$changed" != 0 ] && command -v hyprctl >/dev/null && hyprctl reload >/dev/null 2>&1; then
@@ -174,6 +197,7 @@ $errors"
       [ -f "$current" ] || current=$stock_entry
       diff -u --label "live/$entry" --label "after-setup/$entry" "$current" "$work/new/$entry" || different=1
     fi
+    diff -uN --label "live/.bashrc" --label "after-setup/.bashrc" "$rc" "$work/new/bashrc" || different=1
     [ "$different" = 1 ] || echo "No differences."
     ;;
   *)
