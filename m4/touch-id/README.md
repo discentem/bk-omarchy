@@ -22,6 +22,10 @@ restore.
 
 ## What the patch changes
 
+The code changes are not mine: they are `themartiano`'s open pull request
+[omacom/omarchy-mac-pkgs#205](https://github.com/omacom/omarchy-mac-pkgs/pull/205),
+unmerged when I used it.
+
 [j713.diff](j713.diff) adds the J713 (SoC T8132) to the boards that rebuild their
 sensor files from factory records, next to the 16" M4 Pro and Max:
 
@@ -87,13 +91,20 @@ Tested:
 
 - enrolling and matching a finger;
 - one short deep sleep (about 6 seconds) with Touch ID on, and a match right
-  after waking.
+  after waking;
+- a match after a restart;
+- Touch ID in macOS afterwards;
+- lid close on battery with Touch ID on, including a deep sleep of about two and
+  a half hours: a match seconds after waking, and the battery gauge down less
+  than half a percent (from nearly full, one run).
+
+Seen once: a suspend failed because `phy_apple_atc` (the USB-C PHY) returned
+error -16. It fell back to `s2idle`, which ended at once; the next deep sleep,
+30 seconds later, worked.
 
 Not tested:
 
-- matching after a reboot that follows enrolment;
-- long sleeps, lid close and battery drain with Touch ID on;
-- Touch ID in macOS afterwards;
+- sleeps longer than that, such as overnight or days;
 - turning it off again.
 
 ## Updates replace this package
