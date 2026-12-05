@@ -8,7 +8,7 @@ My Omarchy customizations.
 - [m4](m4/): a package that enables a USB-C monitor on the 13" M4 MacBook Air. Changes how the Mac boots; read its README first.
 - [m4/touch-id](m4/touch-id/): how I got Touch ID and deep sleep working on the 13" M4 MacBook Air. Writes to the Secure Enclave; read it first.
 - [m4/deep-sleep](m4/deep-sleep/): a package that makes suspend work on the 13" M4 MacBook Air. Experimental; read its README first.
-- [hypr](hypr/bk-hypr.sh): back up or set up my Hyprland customizations (`backup`, `setup`, `diff`), including keeping maximized windows clear of the dock. Snapping and the title bar buttons also need drag-snap.
+- [hypr](hypr/bk-hypr.sh): back up or set up my Hyprland customizations (`backup`, `setup`, `diff`), including keeping maximized windows clear of the dock and raising a window an app asks to activate. Snapping and the title bar buttons also need drag-snap.
 - [pkgs](pkgs/bk-pkgs.sh): install the apps I added on top of Omarchy (`check` only lists them).
 - [reboot-to-macos](reboot-to-macos/install.sh): a "Reboot to macOS" entry in the Omarchy menu, for one boot.
 

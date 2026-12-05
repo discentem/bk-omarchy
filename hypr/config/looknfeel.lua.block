@@ -1,0 +1,3 @@
+-- Hovering a partly visible window on a scrolling workspace focuses it without
+-- scrolling to it. Clicks and keyboard focus still scroll.
+hl.config({ scrolling = { follow_min_visible = 1.0 } })
