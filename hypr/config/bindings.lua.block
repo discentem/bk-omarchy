@@ -30,5 +30,10 @@ o.rebind("SUPER + T", "New tab", function()
   end, { timeout = 50, type = "oneshot" })
 end)
 
+-- No keys for cycling the workspace layout, which takes windows out of floating.
+hl.unbind("SUPER + L")
+hl.unbind("SUPER + ALT + L")
+hl.unbind("XF86Display")
+
 -- Maximize that keeps the neighbor's edge visible on scrolling workspaces.
 o.rebind("SUPER + ALT + F", "Full width", "bash ~/.config/hypr/maximize.sh")

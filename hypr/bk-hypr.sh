@@ -7,18 +7,20 @@
 #
 # What counts as a customization:
 #   - my own files: snap.lua, dock-maximize.lua, raise-on-activate.lua,
-#     maximize.sh and open-link.sh
+#     maximize.sh, open-link.sh and keep-floating.lua
+#   - which layout each workspace uses (floating, scrolling, ...), as Omarchy
+#     saves it in ~/.local/state/omarchy/workspace-layouts/
 #   - in the Browser entry (omarchy-browser.desktop), only the Exec line, which
 #     setup points at open-link.sh
 #   - in ~/.bashrc, only the line that points BROWSER at open-link.sh
 #   - in bindings.lua, input.lua and looknfeel.lua, only the lines between
 #     "-- >>> bk-omarchy" and "-- <<< bk-omarchy"
-#   - in hyprland.lua, only the require lines for my three .lua files
+#   - in hyprland.lua, only the require lines for my .lua files
 # Everything else in those files is left as it is. setup saves each file it
 # changes under ~/.local/state/bk-omarchy/hypr/backups/ first.
 set -euo pipefail
 
-own=(snap.lua dock-maximize.lua raise-on-activate.lua maximize.sh open-link.sh)
+own=(snap.lua dock-maximize.lua raise-on-activate.lua maximize.sh open-link.sh keep-floating.lua)
 blocks=(bindings.lua input.lua looknfeel.lua)
 begin='-- >>> bk-omarchy'
 end='-- <<< bk-omarchy'
@@ -28,6 +30,7 @@ entry=omarchy-browser.desktop
 user_entry="${XDG_DATA_HOME:-$HOME/.local/share}/applications/$entry"
 stock_entry="${OMARCHY_PATH:-/usr/share/omarchy}/applications/$entry"
 rc="$HOME/.bashrc"
+layouts="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layouts"
 backups="${XDG_STATE_HOME:-$HOME/.local/state}/bk-omarchy/hypr/backups"
 
 die() { echo "bk-hypr.sh: $*" >&2; exit 1; }
@@ -82,7 +85,7 @@ plan() {
       die "add require(\"hypr.snap\") to $main by hand, then rerun"
     sed -i 's|^require("default.hypr.toggles")$|require("hypr.snap")\n&|' "$work/new/hyprland.lua"
   fi
-  for f in dock-maximize raise-on-activate; do
+  for f in dock-maximize raise-on-activate keep-floating; do
     has_require "$f" "$main" ||
       printf 'require("hypr.%s")\n' "$f" >>"$work/new/hyprland.lua"
   done
@@ -120,6 +123,19 @@ case ${1:-} in
     for f in "${own[@]}"; do
       if [ -f "$live/$f" ]; then save "$live/$f" "$f"; else echo "skipped (not found): $f"; fi
     done
+    # Mirrored, so a workspace no longer saved is dropped from the repo too
+    if compgen -G "$layouts/*.lua" >/dev/null; then
+      mkdir -p "$repo/workspace-layouts"
+      for f in "$layouts"/*.lua; do save "$f" "workspace-layouts/${f##*/}"; done
+      for f in "$repo"/workspace-layouts/*.lua; do
+        [ -f "$layouts/${f##*/}" ] && continue
+        rm "$f"
+        echo "removed: workspace-layouts/${f##*/}"
+        changed=$((changed + 1))
+      done
+    else
+      echo "skipped (none saved): workspace layouts"
+    fi
     for f in "${blocks[@]}"; do
       if [ -f "$live/$f" ] && grep -qxF -- "$begin" "$live/$f"; then
         check_markers "$live/$f"
@@ -149,6 +165,24 @@ case ${1:-} in
       changed=$((changed + 1))
     done
     chmod +x "$live/open-link.sh"
+    # Layouts for other workspaces are left as they are
+    for f in "$repo"/workspace-layouts/*.lua; do
+      [ -f "$f" ] || continue
+      name=${f##*/}
+      cmp -s "$f" "$layouts/$name" && continue
+      if [ -f "$layouts/$name" ]; then
+        if [ -z "$saved" ]; then
+          mkdir -p "$backups"
+          saved=$(mktemp -d "$backups/$(date +%Y%m%d-%H%M%S)-XXXX")
+        fi
+        mkdir -p "$saved/workspace-layouts"
+        cp "$layouts/$name" "$saved/workspace-layouts/$name"
+      fi
+      mkdir -p "$layouts"
+      cp "$f" "$layouts/$name"
+      echo "set up: workspace-layouts/$name"
+      changed=$((changed + 1))
+    done
     # Written only when it differs from what already applies
     current=$user_entry
     [ -f "$current" ] || current=$stock_entry
@@ -191,6 +225,11 @@ $errors"
     different=0
     for f in "${own[@]}" "${blocks[@]}" hyprland.lua; do
       diff -uN --label "live/$f" --label "after-setup/$f" "$live/$f" "$work/new/$f" || different=1
+    done
+    for f in "$repo"/workspace-layouts/*.lua; do
+      [ -f "$f" ] || continue
+      name=${f##*/}
+      diff -uN --label "live/workspace-layouts/$name" --label "after-setup/workspace-layouts/$name" "$layouts/$name" "$f" || different=1
     done
     if [ -f "$work/new/$entry" ]; then
       current=$user_entry
