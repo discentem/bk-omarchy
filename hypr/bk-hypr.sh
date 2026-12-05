@@ -6,16 +6,17 @@
 #   bash bk-hypr.sh diff     show how the two differ (changes nothing)
 #
 # What counts as a customization:
-#   - my own files: snap.lua and dock-maximize.lua
-#   - in bindings.lua and input.lua, only the lines between
+#   - my own files: snap.lua, dock-maximize.lua, raise-on-activate.lua and
+#     maximize.sh
+#   - in bindings.lua, input.lua and looknfeel.lua, only the lines between
 #     "-- >>> bk-omarchy" and "-- <<< bk-omarchy"
-#   - in hyprland.lua, only the require lines for my two files
+#   - in hyprland.lua, only the require lines for my three .lua files
 # Everything else in those files is left as it is. setup saves each file it
 # changes under ~/.local/state/bk-omarchy/hypr/backups/ first.
 set -euo pipefail
 
-own=(snap.lua dock-maximize.lua)
-blocks=(bindings.lua input.lua)
+own=(snap.lua dock-maximize.lua raise-on-activate.lua maximize.sh)
+blocks=(bindings.lua input.lua looknfeel.lua)
 begin='-- >>> bk-omarchy'
 end='-- <<< bk-omarchy'
 repo="$(cd "$(dirname "$0")" && pwd)/config"
@@ -74,8 +75,10 @@ plan() {
       die "add require(\"hypr.snap\") to $main by hand, then rerun"
     sed -i 's|^require("default.hypr.toggles")$|require("hypr.snap")\n&|' "$work/new/hyprland.lua"
   fi
-  has_require dock-maximize "$main" ||
-    printf 'require("hypr.dock-maximize")\n' >>"$work/new/hyprland.lua"
+  for f in dock-maximize raise-on-activate; do
+    has_require "$f" "$main" ||
+      printf 'require("hypr.%s")\n' "$f" >>"$work/new/hyprland.lua"
+  done
 }
 
 case ${1:-} in
