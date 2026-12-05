@@ -32,7 +32,7 @@ case ${1:-install} in
 esac
 
 if [[ -d $dir ]]; then
-  if patch --batch --reverse --dry-run -p1 -d "$dir" <"$here/dock-status.patch" >/dev/null 2>&1; then
+  if patch --force --reverse --dry-run -p1 -d "$dir" <"$here/dock-status.patch" >/dev/null 2>&1; then
     echo "Already installed in $dir. Nothing changed."
     exit 0
   fi
