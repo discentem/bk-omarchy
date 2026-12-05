@@ -13,3 +13,6 @@ end
 o.rebind("SUPER + code:21", "Zoom in", send_zoom("equal"))
 o.rebind("SUPER + SHIFT + code:21", "Zoom in", send_zoom("equal"))
 o.rebind("SUPER + code:20", "Zoom out", send_zoom("minus"))
+
+-- Maximize that keeps the neighbor's edge visible on scrolling workspaces.
+o.rebind("SUPER + ALT + F", "Full width", "bash ~/.config/hypr/maximize.sh")
